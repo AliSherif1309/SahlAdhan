@@ -50,9 +50,11 @@
                 android:contentDescription="@string/o_refresh_loc"/>
         </LinearLayout>
         <TextView android:id="@+id/hijri" android:fontFamily="@font/thmanyah" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#D9FFFFFF" android:textSize="12sp" android:maxLines="1" android:layout_marginTop="2dp"/>
+            android:textColor="#D9FFFFFF" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="2dp"/>
         <TextView android:id="@+id/extra" android:fontFamily="@font/thmanyah" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#B3FFFFFF" android:textSize="11sp" android:maxLines="1"/>
+            android:textColor="#B3FFFFFF" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/city" android:fontFamily="@font/thmanyah" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#D9FFFFFF" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
         <TextView android:id="@+id/remain" android:fontFamily="@font/thmanyah" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textColor="@color/w_gold" android:textSize="17sp" android:textStyle="bold" android:layout_marginTop="2dp" android:maxLines="1"/>
         <Chronometer android:id="@+id/countdown" android:fontFamily="@font/thmanyah" android:layout_width="wrap_content" android:layout_height="wrap_content"

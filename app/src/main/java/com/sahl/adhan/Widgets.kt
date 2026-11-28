@@ -29,13 +29,12 @@ object Widgets {
     fun gregorian(c: Context, day: java.time.LocalDate): String =
         day.format(DateTimeFormatter.ofPattern("EEEE d MMMM", c.resources.configuration.locales[0]))
 
-    /** Extra line from the options: Gregorian date and/or city */
-    fun extraLine(c: Context, prefs: Prefs, day: java.time.LocalDate): String {
-        val parts = mutableListOf<String>()
-        if (prefs.opt("date")) parts += gregorian(c, day)
-        if (prefs.opt("city")) parts += prefs.city.let { if (Names.isArabic(c)) it.ar else it.en }
-        return parts.joinToString(" · ")
-    }
+    /** Extra line from the options: Gregorian date */
+    fun extraLine(c: Context, prefs: Prefs, day: java.time.LocalDate): String =
+        if (prefs.opt("date")) gregorian(c, day) else ""
+
+    fun cityLine(c: Context, prefs: Prefs): String =
+        if (prefs.opt("city")) prefs.city.let { if (Names.isArabic(c)) it.ar else it.en } else ""
 
     private fun vis(on: Boolean) = if (on) android.view.View.VISIBLE else android.view.View.GONE
 
@@ -76,6 +75,8 @@ object Widgets {
         v.setTextViewText(R.id.hijri, hijri(c, today)); v.setViewVisibility(R.id.hijri, vis(pr.opt("hijri")))
         val ex = extraLine(c, pr, today)
         v.setTextViewText(R.id.extra, ex); v.setViewVisibility(R.id.extra, vis(ex.isNotEmpty()))
+        val ct = cityLine(c, pr)
+        v.setTextViewText(R.id.city, ct); v.setViewVisibility(R.id.city, vis(ct.isNotEmpty()))
         v.setViewVisibility(R.id.countdown, vis(pr.opt("countdown")))
         v.setTextViewText(R.id.name, Names.row(c, r, t.toLocalDate()))
         v.setTextViewText(R.id.time, fmt(t))
@@ -141,6 +142,8 @@ object Widgets {
         val baseEx = extraLine(c, prefs, today)
         val ex = if (afterIsha) listOfNotNull(c.getString(R.string.today_times), baseEx.takeIf { it.isNotEmpty() }).joinToString(" · ") else baseEx
         v.setTextViewText(R.id.extra, ex); v.setViewVisibility(R.id.extra, vis(ex.isNotEmpty()))
+        val ct = cityLine(c, prefs)
+        v.setTextViewText(R.id.city, ct); v.setViewVisibility(R.id.city, vis(ct.isNotEmpty()))
         v.setViewVisibility(R.id.countdown, vis(prefs.opt("countdown")))
         v.setViewVisibility(R.id.row1, vis(prefs.opt("sunrise")))
         v.setViewVisibility(R.id.qibla, vis(prefs.opt("qibla")))

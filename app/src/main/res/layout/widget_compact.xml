@@ -4,9 +4,11 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
         android:orientation="vertical" android:gravity="center" android:padding="12dp">
         <TextView android:fontFamily="@font/thmanyah" android:id="@+id/hijri" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#D9FFFFFF" android:textSize="11sp" android:maxLines="1"/>
+            android:textColor="#D9FFFFFF" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
         <TextView android:fontFamily="@font/thmanyah" android:id="@+id/extra" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#B3FFFFFF" android:textSize="10sp" android:maxLines="1"/>
+            android:textColor="#B3FFFFFF" android:textSize="10sp" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:fontFamily="@font/thmanyah" android:id="@+id/city" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#D9FFFFFF" android:textSize="10sp" android:maxLines="1" android:ellipsize="end"/>
         <TextView android:fontFamily="@font/thmanyah" android:id="@+id/label" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textColor="@color/gold" android:textSize="13sp" android:text="@string/next"/>
         <TextView android:fontFamily="@font/thmanyah" android:id="@+id/name" android:layout_width="wrap_content" android:layout_height="wrap_content"
