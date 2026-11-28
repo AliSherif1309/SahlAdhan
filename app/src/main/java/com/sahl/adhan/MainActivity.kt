@@ -143,6 +143,7 @@ class MainActivity : Activity() {
                     ?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
             } catch (e: Exception) { null } ?: String.format(java.util.Locale.ENGLISH, "%.3f, %.3f", lat, lng)
             prefs.setCustom("📍 $label", lat, lng, java.time.ZoneId.systemDefault().id)
+            if (name == null) AutoLocation.markUpdated(this)
             runOnUiThread { Official.syncIfNeeded(this, force = true) { runOnUiThread { refreshAll() } }; refreshAll() }
         }.start()
     }

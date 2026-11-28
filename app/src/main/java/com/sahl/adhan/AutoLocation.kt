@@ -30,9 +30,13 @@ object AutoLocation {
     private const val CHANNEL_ID = "location"
     private const val NOTIF_ID = 501
     private const val MIN_DISTANCE_KM = 5.0
+    private const val MIN_CITY_CHECK_KM = 1.0
+    private const val MAX_ACCEPTABLE_ACC_M = 1500f
+    private const val GOOD_ACC_M = 500f
+    private const val CITY_CHECK_ACC_M = 1000f
     private const val PASSIVE_MIN_TIME_MS = 10 * 60_000L
-    private const val PASSIVE_MIN_DIST_M = 5_000f
-    private const val FG_INTERVAL_MS = 15 * 60_000L
+    private const val PASSIVE_MIN_DIST_M = 1_000f
+    private const val FG_INTERVAL_MS = 3 * 60_000L
     private const val BG_INTERVAL_MS = 15 * 60_000L
     private const val FIX_TIMEOUT_MS = 10_000L
 
@@ -43,6 +47,11 @@ object AutoLocation {
     fun hasBackgroundPermission(ctx: Context): Boolean =
         Build.VERSION.SDK_INT < 29 ||
             ctx.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    fun markUpdated(ctx: Context) {
+        ctx.applicationContext.getSharedPreferences("sahl", Context.MODE_PRIVATE)
+            .edit().putLong(PREF_LAST, System.currentTimeMillis()).apply()
+    }
 
     private fun passivePi(ctx: Context): PendingIntent {
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or
@@ -82,7 +91,7 @@ object AutoLocation {
     /** Called by LocationReceiver when a passive background fix arrives. */
     fun onBackgroundLocation(ctx: Context, loc: Location, onDone: (() -> Unit)? = null) {
         val app = ctx.applicationContext
-        if (!Prefs(app).opt("auto_location")) {
+        if (!Prefs(app).opt("auto_location") || (loc.hasAccuracy() && loc.accuracy > MAX_ACCEPTABLE_ACC_M)) {
             onDone?.invoke()
             return
         }
@@ -122,8 +131,9 @@ object AutoLocation {
             return
         }
         val cached = bestLastKnown(lm)
-        val maxCacheAge = if (force) 5 * 60_000L else 15 * 60_000L
-        if (cached != null && now - cached.time in 0..maxCacheAge) {
+        val maxCacheAge = if (force || !background) 2 * 60_000L else 10 * 60_000L
+        val cachedAccurate = cached != null && (!cached.hasAccuracy() || cached.accuracy <= GOOD_ACC_M)
+        if (cached != null && cachedAccurate && now - cached.time in 0..maxCacheAge) {
             applyIfMoved(app, cached, onUpdated, onDone)
             return
         }
@@ -146,6 +156,7 @@ object AutoLocation {
         var best: Location? = null
         for (prov in providers) {
             val loc = try { lm.getLastKnownLocation(prov) } catch (_: SecurityException) { null } catch (_: Exception) { null } ?: continue
+            if (loc.hasAccuracy() && loc.accuracy > MAX_ACCEPTABLE_ACC_M) continue
             if (best == null || loc.time > best.time) best = loc
         }
         return best
@@ -218,7 +229,7 @@ object AutoLocation {
                 val cur = prefs.city
                 val newTz = ZoneId.systemDefault().id
                 val distKm = PrayerCalc.km(cur.lat, cur.lng, loc.latitude, loc.longitude)
-                if (distKm < MIN_DISTANCE_KM && cur.tz == newTz) return@Thread
+                if (distKm < MIN_CITY_CHECK_KM && cur.tz == newTz) return@Thread
 
                 val c = app.localized()
                 val label = try {
@@ -227,7 +238,13 @@ object AutoLocation {
                         ?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
                 } catch (_: Exception) { null } ?: String.format(Locale.ENGLISH, "%.3f, %.3f", loc.latitude, loc.longitude)
 
-                prefs.setCustom("📍 $label", loc.latitude, loc.longitude, newTz)
+                val newName = "📍 $label"
+                if (distKm < MIN_DISTANCE_KM && cur.tz == newTz) {
+                    val accurateForCity = !loc.hasAccuracy() || loc.accuracy <= CITY_CHECK_ACC_M
+                    if (!accurateForCity || newName == cur.en) return@Thread
+                }
+
+                prefs.setCustom(newName, loc.latitude, loc.longitude, newTz)
                 Official.syncIfNeeded(app, force = true) { onUpdated?.invoke() }
                 Scheduler.scheduleAll(app)
                 Widgets.updateAll(app)
