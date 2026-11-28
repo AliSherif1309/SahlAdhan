@@ -1,1 +1,5 @@
-*.keystore
+﻿build/
+app/build/
+.gradle/
+*.apk
+
