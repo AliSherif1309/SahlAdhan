@@ -1,5 +1,6 @@
 package com.sahl.adhan
 
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -102,6 +103,30 @@ object PrayerCalc {
         val dLat = rad(lat2 - lat1); val dLng = rad(lng2 - lng1)
         val a = sin(dLat / 2).pow(2) + cos(rad(lat1)) * cos(rad(lat2)) * sin(dLng / 2).pow(2)
         return 6371.0 * 2 * atan2(sqrt(a), sqrt(1 - a))
+    }
+
+    data class SunnahTimes(
+        val imsak: ZonedDateTime,
+        val duhaStart: ZonedDateTime,
+        val duhaEnd: ZonedDateTime,
+        val midnight: ZonedDateTime,
+        val lastThird: ZonedDateTime,
+    )
+
+    /** Computes Imsak, Duha window, Islamic Midnight, and Last Third of the Night. */
+    fun sunnahTimes(todayTimes: List<ZonedDateTime>, tomorrowFajr: ZonedDateTime, imsakBeforeFajrMin: Int): SunnahTimes {
+        val fajr = todayTimes[0]
+        val sunrise = todayTimes[1]
+        val dhuhr = todayTimes[2]
+        val maghrib = todayTimes[4]
+        val nightSec = Duration.between(maghrib, tomorrowFajr).seconds.coerceAtLeast(0L)
+        return SunnahTimes(
+            imsak = fajr.minusMinutes(imsakBeforeFajrMin.toLong()),
+            duhaStart = sunrise.plusMinutes(15),
+            duhaEnd = dhuhr.minusMinutes(10),
+            midnight = maghrib.plusSeconds(nightSec / 2),
+            lastThird = tomorrowFajr.minusSeconds(nightSec / 3),
+        )
     }
 
     /** Returns 6 times: Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha. adj = 5 values (no sunrise). */

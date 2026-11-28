@@ -14,6 +14,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
@@ -43,6 +44,9 @@ class AdhanService : Service(), SensorEventListener {
     private var stopping = false
     private var faceDownSince = 0L
     private var faceUpSeen = false
+    private var focusRequest: AudioFocusRequest? = null
+    private var savedAlarmVol: Int = -1
+    private var fadeRunnable: Runnable? = null
 
     private fun startSilentMusicTrack(): AudioTrack? = try {
         val rate = 44100
@@ -320,6 +324,11 @@ class AdhanService : Service(), SensorEventListener {
         val stop = PendingIntent.getService(this, 9, Intent(this, AdhanService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val postSalah = PendingIntent.getActivity(
+            this, 12,
+            Intent(this, MainActivity::class.java).putExtra("open_tab", 1).putExtra("open_adhkar", "post_salah"),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val n = SahlNotif.apply(this, Notification.Builder(this, "adhan_playing"))
             .setContentTitle(AlarmReceiver.title(this, prayer))
             .setContentText(Prefs(this).city.let { if (Names.isArabic(c)) it.ar else it.en })
@@ -327,6 +336,7 @@ class AdhanService : Service(), SensorEventListener {
             .setContentIntent(open)
             .setDeleteIntent(stop)
             .addAction(Notification.Action.Builder(null, c.getString(R.string.stop_adhan), stop).build())
+            .addAction(Notification.Action.Builder(null, c.getString(R.string.post_salah_adhkar), postSalah).build())
             .build()
         if (Build.VERSION.SDK_INT >= 29) startForeground(77, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(77, n)
@@ -350,17 +360,59 @@ class AdhanService : Service(), SensorEventListener {
             try { wakeLock?.acquire(5 * 60_000L) } catch (_: Exception) {}
         }
 
+        val prefs = Prefs(this)
+        val am = getSystemService(AudioManager::class.java)
+        val attr = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+
+        // Request transient audio focus so music/podcasts/YouTube pause during Adhan and resume afterward
+        focusRequest?.let { try { am.abandonAudioFocusRequest(it) } catch (_: Exception) {} }
+        focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(attr)
+            .setOnAudioFocusChangeListener {}
+            .build().also {
+                try { am.requestAudioFocus(it) } catch (_: Exception) {}
+            }
+
+        // Optional dedicated Adhan volume (restored on destroy)
+        if (prefs.opt("custom_vol")) {
+            try {
+                if (savedAlarmVol < 0) savedAlarmVol = am.getStreamVolume(AudioManager.STREAM_ALARM)
+                val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+                val targetVol = (maxVol * prefs.adhanVolPct / 100f).toInt().coerceIn(1, maxVol)
+                am.setStreamVolume(AudioManager.STREAM_ALARM, targetVol, 0)
+            } catch (_: Exception) {}
+        }
+
+        fadeRunnable?.let { handler.removeCallbacks(it) }; fadeRunnable = null
+        val useFade = prefs.opt("fade_in")
         player?.release()
         player = try {
             MediaPlayer().apply {
-                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                setDataSource(this@AdhanService, Sounds.uri(this@AdhanService, intent?.getStringExtra("sound") ?: Prefs(this@AdhanService).fullSound))
+                setAudioAttributes(attr)
+                setDataSource(this@AdhanService, Sounds.uri(this@AdhanService, intent?.getStringExtra("sound") ?: prefs.fullSound))
                 setOnCompletionListener { stopSelf() }
-                prepare(); start()
+                prepare()
+                if (useFade) setVolume(0.05f, 0.05f)
+                start()
             }
         } catch (e: Exception) { stopSelf(); null }
         if (player != null) {
+            if (useFade) {
+                var step = 0
+                val steps = 40
+                val fade = object : Runnable {
+                    override fun run() {
+                        if (stopping) return
+                        step++
+                        val v = (0.05f + 0.95f * (step.toFloat() / steps)).coerceAtMost(1f)
+                        try { player?.setVolume(v, v) } catch (_: Exception) {}
+                        if (step < steps) handler.postDelayed(this, 200L)
+                    }
+                }
+                fadeRunnable = fade
+                handler.postDelayed(fade, 200L)
+            }
             active = this
             listenVolume()
             listenFaceDown()
@@ -370,10 +422,21 @@ class AdhanService : Service(), SensorEventListener {
 
     override fun onDestroy() {
         stopping = true
+        fadeRunnable?.let { handler.removeCallbacks(it) }; fadeRunnable = null
         if (active === this) active = null
         player?.release(); player = null
         stopListeners()
         restoreBumpedMusicIfNeeded()
+        if (savedAlarmVol >= 0) {
+            try {
+                getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, savedAlarmVol, 0)
+            } catch (_: Exception) {}
+            savedAlarmVol = -1
+        }
+        focusRequest?.let {
+            try { getSystemService(AudioManager::class.java).abandonAudioFocusRequest(it) } catch (_: Exception) {}
+        }
+        focusRequest = null
         wakeLock?.let { if (it.isHeld) try { it.release() } catch (_: Exception) {} }; wakeLock = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         super.onDestroy()

@@ -20,10 +20,10 @@ object Widgets {
     fun fmt(t: ZonedDateTime): String = t.format(DateTimeFormatter.ofPattern(if (h24) "HH:mm" else "h:mm", Locale.ENGLISH))
     fun fmt2(t: ZonedDateTime): String = t.format(DateTimeFormatter.ofPattern(if (h24) "HH:mm" else "hh:mm", Locale.ENGLISH))
 
-    /** Hijri (Umm al-Qura) date in the app language, e.g. ٩ جمادى الآخرة ١٤٤٨ */
+    /** Hijri (Umm al-Qura + offset) date in the app language, e.g. ٩ جمادى الآخرة ١٤٤٨ */
     fun hijri(c: Context, day: java.time.LocalDate): String {
         val loc = c.resources.configuration.locales[0]
-        return java.time.chrono.HijrahDate.from(day).format(DateTimeFormatter.ofPattern("d MMMM yyyy", loc))
+        return Prefs(c).hijriDate(day).format(DateTimeFormatter.ofPattern("d MMMM yyyy", loc))
     }
 
     fun gregorian(c: Context, day: java.time.LocalDate): String =

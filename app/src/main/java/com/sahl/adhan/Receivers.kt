@@ -9,6 +9,22 @@ import android.content.Intent
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action == Scheduler.ACTION_DND_START) {
+            val dur = intent.getIntExtra(Scheduler.EXTRA_DND_MIN, Prefs(ctx).dndDurationMin)
+            PrayerQuietMode.enterQuiet(ctx, dur)
+            Scheduler.scheduleAll(ctx)
+            return
+        }
+        if (intent.action == Scheduler.ACTION_DND_END) {
+            PrayerQuietMode.exitQuiet(ctx)
+            return
+        }
+        if (intent.action == Scheduler.ACTION_REMINDER) {
+            val kind = intent.getStringExtra(Scheduler.EXTRA_REMINDER_KIND) ?: ""
+            postReminder(ctx, kind)
+            Scheduler.scheduleAll(ctx)
+            return
+        }
         if (intent.action == Scheduler.ACTION_LOC_CHECK) {
             Scheduler.scheduleLocationCheck(ctx)
             AutoLocation.syncPassiveRegistration(ctx)
@@ -20,9 +36,13 @@ class AlarmReceiver : BroadcastReceiver() {
             val prayer = intent.getIntExtra(Scheduler.EXTRA_PRAYER, -1)
             val mode = intent.getIntExtra(Scheduler.EXTRA_MODE, ALERT_SHORT)
             when (mode) {
-                ALERT_FULL -> when {
-                    isMutedByRinger(ctx) -> silentNotify(ctx, prayer)
-                    !AdhanService.start(ctx, prayer) -> shortAlert(ctx, prayer)
+                ALERT_FULL -> {
+                    val prefs = Prefs(ctx)
+                    val sound = if (prayer == 0 && prefs.fajrSound != "same") prefs.fajrSound else null
+                    when {
+                        isMutedByRinger(ctx) -> silentNotify(ctx, prayer)
+                        !AdhanService.start(ctx, prayer, sound) -> shortAlert(ctx, prayer)
+                    }
                 }
                 ALERT_IQAMA -> {
                     val key = Prefs(ctx).iqamaSound
@@ -54,15 +74,50 @@ class AlarmReceiver : BroadcastReceiver() {
             Scheduler.ensureChannels(ctx)
             val c = ctx.localized()
             val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            val n = SahlNotif.apply(ctx, Notification.Builder(ctx, "adhan_silent"))
+            val b = SahlNotif.apply(ctx, Notification.Builder(ctx, "adhan_silent"))
                 .setContentTitle(title(ctx, prayer))
                 .setContentText(Prefs(ctx).city.let { if (Names.isArabic(c)) it.ar else it.en })
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .build()
-            ctx.getSystemService(NotificationManager::class.java).notify(1000 + prayer + 1, n)
+            if (prayer in 0..4 || prayer in 10..14) {
+                val postSalah = PendingIntent.getActivity(
+                    ctx, 12,
+                    Intent(ctx, MainActivity::class.java).putExtra("open_tab", 1).putExtra("open_adhkar", "post_salah"),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                b.addAction(Notification.Action.Builder(null, c.getString(R.string.post_salah_adhkar), postSalah).build())
+            }
+            ctx.getSystemService(NotificationManager::class.java).notify(1000 + prayer + 1, b.build())
         }
+
+        fun postReminder(ctx: Context, kind: String) {
+            try {
+                val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+                if (!nm.areNotificationsEnabled()) return
+                Scheduler.ensureChannels(ctx)
+                val c = ctx.localized()
+                val (titleRes, bodyRes, tab, cat) = when (kind) {
+                    "suhoor" -> Quad(R.string.rem_suhoor_title, R.string.rem_suhoor_body, 0, "")
+                    "tahajjud" -> Quad(R.string.rem_tahajjud_title, R.string.rem_tahajjud_body, 0, "")
+                    "adhkar_am" -> Quad(R.string.rem_adhkar_am_title, R.string.rem_adhkar_am_body, 1, "morning")
+                    "adhkar_pm" -> Quad(R.string.rem_adhkar_pm_title, R.string.rem_adhkar_pm_body, 1, "evening")
+                    else -> Quad(R.string.rem_fast_title, R.string.rem_fast_body, 2, "")
+                }
+                val i = Intent(ctx, MainActivity::class.java).putExtra("open_tab", tab)
+                if (cat.isNotEmpty()) i.putExtra("open_adhkar", cat)
+                val open = PendingIntent.getActivity(ctx, 20 + kind.hashCode() and 0xFF, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val n = SahlNotif.apply(ctx, Notification.Builder(ctx, "reminders"))
+                    .setContentTitle(c.getString(titleRes))
+                    .setContentText(c.getString(bodyRes))
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .build()
+                nm.notify(700 + (kind.hashCode() and 0x3F), n)
+            } catch (_: Exception) {}
+        }
+
+        private data class Quad(val a: Int, val b: Int, val c: Int, val d: String)
 
         fun title(ctx: Context, prayer: Int): String {
             val c = ctx.localized()
@@ -94,14 +149,21 @@ class AlarmReceiver : BroadcastReceiver() {
             Scheduler.ensureChannels(ctx, key)
             val c = ctx.localized()
             val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            val n = SahlNotif.apply(ctx, Notification.Builder(ctx, Scheduler.shortChannelId(ctx, key)))
+            val b = SahlNotif.apply(ctx, Notification.Builder(ctx, Scheduler.shortChannelId(ctx, key)))
                 .setContentTitle(title(ctx, prayer))
                 .setContentText(Prefs(ctx).city.let { if (Names.isArabic(c)) it.ar else it.en })
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setContentIntent(open)
                 .setAutoCancel(true)
-                .build()
-            ctx.getSystemService(NotificationManager::class.java).notify(1000 + prayer + 1, n)
+            if (prayer in 0..4 || prayer in 10..14) {
+                val postSalah = PendingIntent.getActivity(
+                    ctx, 12,
+                    Intent(ctx, MainActivity::class.java).putExtra("open_tab", 1).putExtra("open_adhkar", "post_salah"),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+                b.addAction(Notification.Action.Builder(null, c.getString(R.string.post_salah_adhkar), postSalah).build())
+            }
+            ctx.getSystemService(NotificationManager::class.java).notify(1000 + prayer + 1, b.build())
         }
     }
 }
