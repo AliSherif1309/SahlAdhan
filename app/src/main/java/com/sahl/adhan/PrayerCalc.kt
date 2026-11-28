@@ -6,46 +6,96 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import kotlin.math.*
 
-/** Offline prayer-time calculation (standard astronomical formulas, ~1 min accuracy). */
+/** Offline prayer-time calculation (Jean Meeus solar ephemeris + regional authorities). */
 object PrayerCalc {
     /** ishaMinutes > 0 means Isha = Maghrib + fixed minutes. */
-    data class Method(val name: String, val nameAr: String, val fajr: Double, val isha: Double, val ishaMinutes: Int,
-                      /** built-in minute offsets: Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha */
-                      val off: IntArray = IntArray(6))
+    data class Method(
+        val name: String,
+        val nameAr: String,
+        val fajr: Double,
+        val isha: Double,
+        val ishaMinutes: Int,
+        /** built-in minute offsets: Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha */
+        val off: IntArray = IntArray(6),
+        val aladhanId: Int = 3,
+    )
 
     val methods = listOf(
-        Method("Qatar · Khatmah timetable", "قطر · مطابق لختمة", 18.0, 0.0, 90, intArrayOf(-2, -1, 0, 0, 2, 0)),
-        Method("Qatar Calendar House (18°, Isha +90 min)", "دار التقويم القطري (١٨°، العشاء +٩٠ د)", 18.0, 0.0, 90, intArrayOf(-1, -1, 0, 1, 2, 0)),
-        Method("Gulf (19.5°, Isha +90 min)", "الخليج (١٩٫٥°، العشاء +٩٠ د)", 19.5, 0.0, 90),
-        Method("Umm al-Qura (18.5°, Isha +90 min)", "أم القرى (١٨٫٥°، العشاء +٩٠ د)", 18.5, 0.0, 90),
-        Method("Muslim World League (18° / 17°)", "رابطة العالم الإسلامي (١٨° / ١٧°)", 18.0, 17.0, 0),
-        Method("Egyptian (19.5° / 17.5°)", "الهيئة المصرية (١٩٫٥° / ١٧٫٥°)", 19.5, 17.5, 0),
-        Method("Karachi (18° / 18°)", "كراتشي (١٨° / ١٨°)", 18.0, 18.0, 0),
-        Method("ISNA (15° / 15°)", "أمريكا الشمالية (١٥° / ١٥°)", 15.0, 15.0, 0),
+        Method("Qatar · Khatmah timetable", "قطر · مطابق لختمة", 18.0, 0.0, 90, intArrayOf(-2, -1, 0, 0, 2, 0), 10),
+        Method("Qatar Calendar House (18°, Isha +90 min)", "دار التقويم القطري (١٨°، العشاء +٩٠ د)", 18.0, 0.0, 90, intArrayOf(-1, -1, 0, 1, 2, 0), 10),
+        Method("Gulf (19.5°, Isha +90 min)", "الخليج (١٩٫٥°، العشاء +٩٠ د)", 19.5, 0.0, 90, aladhanId = 8),
+        Method("Umm al-Qura (18.5°, Isha +90 min)", "أم القرى (١٨٫٥°، العشاء +٩٠ د)", 18.5, 0.0, 90, aladhanId = 4),
+        Method("Muslim World League (18° / 17°)", "رابطة العالم الإسلامي (١٨° / ١٧°)", 18.0, 17.0, 0, aladhanId = 3),
+        Method("Egyptian (19.5° / 17.5°)", "الهيئة المصرية (١٩٫٥° / ١٧٫٥°)", 19.5, 17.5, 0, aladhanId = 5),
+        Method("Karachi (18° / 18°)", "كراتشي (١٨° / ١٨°)", 18.0, 18.0, 0, aladhanId = 1),
+        Method("ISNA (15° / 15°)", "أمريكا الشمالية (١٥° / ١٥°)", 15.0, 15.0, 0, aladhanId = 2),
+        Method("UAE · Dubai (18.2° / 18.2°)", "الإمارات · دبي (١٨٫٢° / ١٨٫٢°)", 18.2, 18.2, 0, aladhanId = 16),
+        Method("Kuwait (18° / 17.5°)", "الكويت (١٨° / ١٧٫٥°)", 18.0, 17.5, 0, aladhanId = 9),
+        Method("Turkey · Diyanet (18° / 17°)", "تركيا · الشؤون الدينية (١٨° / ١٧°)", 18.0, 17.0, 0, aladhanId = 13),
+        Method("Morocco · Habous (19° / 17°)", "المغرب · الأوقاف (١٩° / ١٧°)", 19.0, 17.0, 0, aladhanId = 21),
+        Method("Jordan · Awqaf (18° / 18°)", "الأردن · الأوقاف (١٨° / ١٨°)", 18.0, 18.0, 0, aladhanId = 23),
+        Method("Tunisia (18° / 18°)", "تونس (١٨° / ١٨°)", 18.0, 18.0, 0, aladhanId = 18),
+        Method("Algeria (18° / 17°)", "الجزائر (١٨° / ١٧°)", 18.0, 17.0, 0, aladhanId = 19),
+        Method("Malaysia · JAKIM (20° / 18°)", "ماليزيا · جاكيم (٢٠° / ١٨°)", 20.0, 18.0, 0, aladhanId = 17),
+        Method("Singapore · MUIS (20° / 18°)", "سنغافورة · مويس (٢٠° / ١٨°)", 20.0, 18.0, 0, aladhanId = 11),
+        Method("Indonesia · KEMENAG (20° / 18°)", "إندونيسيا · وزارة الشؤون الدينية (٢٠° / ١٨°)", 20.0, 18.0, 0, aladhanId = 20),
+        Method("France · UOIF (12° / 12°)", "فرنسا · اتحاد المنظمات الإسلامية (١٢° / ١٢°)", 12.0, 12.0, 0, aladhanId = 12),
     )
 
     /** qch = city id on the official Qatar Calendar House site (0 = not published there) */
-    data class City(val en: String, val ar: String, val lat: Double, val lng: Double, val tz: String, val qch: Int = 0)
+    data class City(
+        val en: String,
+        val ar: String,
+        val lat: Double,
+        val lng: Double,
+        val tz: String,
+        val qch: Int = 0,
+        val country: String = "",
+        val elev: Double = 0.0,
+    )
 
     val cities = listOf(
-        City("Doha", "الدوحة", 25.2854, 51.5310, "Asia/Qatar", 3),
-        City("Al Wakrah", "الوكرة", 25.1659, 51.6038, "Asia/Qatar"),
-        City("Al Khor", "الخور", 25.6839, 51.5058, "Asia/Qatar"),
-        City("Al Shamal", "الشمال", 26.1293, 51.2009, "Asia/Qatar", 6),
-        City("Mesaieed", "مسيعيد", 24.9909, 51.5493, "Asia/Qatar", 13),
-        City("Dukhan", "دخان", 25.4250, 50.7820, "Asia/Qatar", 14),
-        City("Abu Samra", "أبو سمرة", 24.7469, 50.8325, "Asia/Qatar", 15),
-        City("Halul", "حالول", 25.6750, 52.4100, "Asia/Qatar", 16),
-        City("Makkah", "مكة المكرمة", 21.4225, 39.8262, "Asia/Riyadh", 8),
-        City("Madinah", "المدينة المنورة", 24.4672, 39.6111, "Asia/Riyadh", 10),
-        City("Riyadh", "الرياض", 24.7136, 46.6753, "Asia/Riyadh", 5),
-        City("Dubai", "دبي", 25.2048, 55.2708, "Asia/Dubai"),
-        City("Abu Dhabi", "أبوظبي", 24.4539, 54.3773, "Asia/Dubai", 9),
-        City("Kuwait City", "الكويت", 29.3759, 47.9774, "Asia/Kuwait", 7),
-        City("Manama", "المنامة", 26.2285, 50.5860, "Asia/Bahrain", 11),
-        City("Muscat", "مسقط", 23.5880, 58.3829, "Asia/Muscat", 12),
-        City("Cairo", "القاهرة", 30.0444, 31.2357, "Africa/Cairo"),
+        City("Doha", "الدوحة", 25.2854, 51.5310, "Asia/Qatar", 3, "QA"),
+        City("Al Wakrah", "الوكرة", 25.1659, 51.6038, "Asia/Qatar", country = "QA"),
+        City("Al Khor", "الخور", 25.6839, 51.5058, "Asia/Qatar", country = "QA"),
+        City("Al Shamal", "الشمال", 26.1293, 51.2009, "Asia/Qatar", 6, "QA"),
+        City("Mesaieed", "مسيعيد", 24.9909, 51.5493, "Asia/Qatar", 13, "QA"),
+        City("Dukhan", "دخان", 25.4250, 50.7820, "Asia/Qatar", 14, "QA"),
+        City("Abu Samra", "أبو سمرة", 24.7469, 50.8325, "Asia/Qatar", 15, "QA"),
+        City("Halul", "حالول", 25.6750, 52.4100, "Asia/Qatar", 16, "QA"),
+        City("Makkah", "مكة المكرمة", 21.4225, 39.8262, "Asia/Riyadh", 8, "SA"),
+        City("Madinah", "المدينة المنورة", 24.4672, 39.6111, "Asia/Riyadh", 10, "SA"),
+        City("Riyadh", "الرياض", 24.7136, 46.6753, "Asia/Riyadh", 5, "SA"),
+        City("Dubai", "دبي", 25.2048, 55.2708, "Asia/Dubai", country = "AE"),
+        City("Abu Dhabi", "أبوظبي", 24.4539, 54.3773, "Asia/Dubai", 9, "AE"),
+        City("Kuwait City", "الكويت", 29.3759, 47.9774, "Asia/Kuwait", 7, "KW"),
+        City("Manama", "المنامة", 26.2285, 50.5860, "Asia/Bahrain", 11, "BH"),
+        City("Muscat", "مسقط", 23.5880, 58.3829, "Asia/Muscat", 12, "OM"),
+        City("Cairo", "القاهرة", 30.0444, 31.2357, "Africa/Cairo", country = "EG"),
     )
+
+    fun isInQatarBounds(lat: Double, lng: Double): Boolean = lat in 24.4..26.3 && lng in 50.6..52.5
+
+    fun methodIndexForCountry(countryCode: String): Int = when (countryCode.uppercase()) {
+        "QA" -> 0
+        "SA" -> 3
+        "AE" -> 8
+        "KW" -> 9
+        "BH", "OM" -> 2
+        "EG", "SD", "LY", "SY", "LB", "IQ", "PS" -> 5
+        "JO" -> 12
+        "TR" -> 10
+        "MA" -> 11
+        "DZ" -> 14
+        "TN" -> 13
+        "PK", "IN", "BD", "AF" -> 6
+        "MY" -> 15
+        "SG" -> 16
+        "ID" -> 17
+        "US", "CA" -> 7
+        "FR" -> 18
+        else -> 4
+    }
 
     /** Distance in km between two points (haversine) */
     fun km(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
@@ -80,7 +130,8 @@ object PrayerCalc {
 
         val dhuhr = noonUtc(12.0 - lngHours)
         val fajr = atAltitude(-m.fajr, 5.0 - lngHours, true)
-        val sunrise = atAltitude(-0.833, 6.0 - lngHours, true)
+        val sunAlt = -0.8333 - 0.0347 * sqrt(max(0.0, city.elev))
+        val sunrise = atAltitude(sunAlt, 6.0 - lngHours, true)
         val asr = run {
             var t = 15.0 - lngHours
             repeat(3) {
@@ -91,7 +142,7 @@ object PrayerCalc {
             }
             t
         }
-        val maghrib = atAltitude(-0.833, 18.0 - lngHours, false)
+        val maghrib = atAltitude(sunAlt, 18.0 - lngHours, false)
         var isha = if (m.ishaMinutes > 0) maghrib + m.ishaMinutes / 60.0
                    else atAltitude(-m.isha, 19.5 - lngHours, false)
         // Far north/south in summer the sun may not sink to the Fajr/Isha angle:
@@ -105,9 +156,14 @@ object PrayerCalc {
         val base = date.atStartOfDay(ZoneOffset.UTC)
         fun toZ(h: Double, adjMin: Int): ZonedDateTime {
             val secs = (h * 3600.0).roundToLong() + adjMin * 60L
-            // round to nearest minute (round up seconds, common timetable practice)
-            val z = base.plusSeconds(secs).withZoneSameInstant(zone)
-            return (if (z.second > 0) z.plusMinutes(1) else z).withSecond(0).withNano(0)
+            return if (m.aladhanId == 10) {
+                // Preserve exact Qatar timetable ceiling rounding
+                val z = base.plusSeconds(secs).withZoneSameInstant(zone)
+                (if (z.second > 0) z.plusMinutes(1) else z).withSecond(0).withNano(0)
+            } else {
+                // Standard nearest-minute rounding for global methods
+                base.plusSeconds(((secs + 30L) / 60L) * 60L).withZoneSameInstant(zone).withSecond(0).withNano(0)
+            }
         }
         val o = m.off
         // with a fixed Isha interval, Isha follows Maghrib's offset too
@@ -125,17 +181,24 @@ object PrayerCalc {
         return floor(365.25 * (y + 4716)) + floor(30.6001 * (mo + 1)) + d.dayOfMonth + b - 1524.5
     }
 
-    /** (declination degrees, equation of time hours) */
+    /** Jean Meeus solar position: (declination degrees, equation of time hours) */
     private fun sun(jd: Double): Pair<Double, Double> {
-        val dd = jd - 2451545.0
-        val g = fix(357.529 + 0.98560028 * dd, 360.0)
-        val q = fix(280.459 + 0.98564736 * dd, 360.0)
-        val l = fix(q + 1.915 * sin(rad(g)) + 0.020 * sin(rad(2 * g)), 360.0)
-        val e = 23.439 - 0.00000036 * dd
-        val ra = fix(deg(atan2(cos(rad(e)) * sin(rad(l)), cos(rad(l)))) / 15.0, 24.0)
-        var eqt = q / 15.0 - ra
+        val t = (jd - 2451545.0) / 36525.0
+        val t2 = t * t
+        val l0 = fix(280.46646 + 36000.76983 * t + 0.0003032 * t2, 360.0)
+        val m = fix(357.52911 + 35999.05029 * t - 0.0001537 * t2, 360.0)
+        val c = (1.914602 - 0.004817 * t - 0.000014 * t2) * sin(rad(m)) +
+            (0.019993 - 0.000101 * t) * sin(rad(2 * m)) +
+            0.000289 * sin(rad(3 * m))
+        val trueLng = l0 + c
+        val omega = 125.04 - 1934.136 * t
+        val appLng = trueLng - 0.00569 - 0.00478 * sin(rad(omega))
+        val e0 = 23.0 + (26.0 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))) / 60.0) / 60.0
+        val e = e0 + 0.00256 * cos(rad(omega))
+        val ra = fix(deg(atan2(cos(rad(e)) * sin(rad(appLng)), cos(rad(appLng)))) / 15.0, 24.0)
+        var eqt = l0 / 15.0 - ra
         eqt -= 24.0 * round(eqt / 24.0)
-        val decl = deg(asin(sin(rad(e)) * sin(rad(l))))
+        val decl = deg(asin(sin(rad(e)) * sin(rad(appLng))))
         return decl to eqt
     }
 

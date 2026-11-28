@@ -112,39 +112,31 @@ class MainActivity : Activity() {
 
     // --- Location: GPS and search ---
     private fun useGps() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-            checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        if (!AutoLocation.hasPermission(this)) {
             requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 20)
             return
         }
         Toast.makeText(this, getString(R.string.locating), Toast.LENGTH_SHORT).show()
-        val lm = getSystemService(android.location.LocationManager::class.java)
-        val got: (android.location.Location?) -> Unit = { loc ->
-            if (loc == null) runOnUiThread { Toast.makeText(this, getString(R.string.no_location), Toast.LENGTH_LONG).show() }
-            else saveLocation(loc.latitude, loc.longitude, null)
-        }
-        try {
-            val provider = when {
-                Build.VERSION.SDK_INT >= 31 && lm.hasProvider(android.location.LocationManager.FUSED_PROVIDER) -> android.location.LocationManager.FUSED_PROVIDER
-                lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) -> android.location.LocationManager.GPS_PROVIDER
-                else -> android.location.LocationManager.NETWORK_PROVIDER
+        AutoLocation.refreshManual(this) { label ->
+            runOnUiThread {
+                if (label == null) Toast.makeText(this, getString(R.string.no_location), Toast.LENGTH_LONG).show()
+                else Toast.makeText(this, "📍 $label", Toast.LENGTH_SHORT).show()
+                refreshAll()
             }
-            if (Build.VERSION.SDK_INT >= 30) lm.getCurrentLocation(provider, null, mainExecutor) { got(it) }
-            else lm.requestSingleUpdate(provider, { got(it) }, mainLooper)
-        } catch (e: SecurityException) { got(null) } catch (e: Exception) { got(null) }
+        }
     }
 
     /** Name the place (reverse geocode), then save it as "my location" */
-    private fun saveLocation(lat: Double, lng: Double, name: String?) {
+    private fun saveLocation(lat: Double, lng: Double, name: String?, country: String = "") {
         Thread {
-            val label = name ?: try {
-                @Suppress("DEPRECATION")
-                android.location.Geocoder(this, resources.configuration.locales[0]).getFromLocation(lat, lng, 1)
-                    ?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
-            } catch (e: Exception) { null } ?: String.format(java.util.Locale.ENGLISH, "%.3f, %.3f", lat, lng)
-            prefs.setCustom("📍 $label", lat, lng, java.time.ZoneId.systemDefault().id)
+            val geo = if (name == null) AutoLocation.reverseGeocode(this, lat, lng)
+            else AutoLocation.GeoInfo(name, country)
+            prefs.setCustom("📍 ${geo.label}", lat, lng, java.time.ZoneId.systemDefault().id, geo.countryCode)
             if (name == null) AutoLocation.markUpdated(this)
-            runOnUiThread { Official.syncIfNeeded(this, force = true) { runOnUiThread { refreshAll() } }; refreshAll() }
+            runOnUiThread {
+                Official.syncIfNeeded(this, force = true, updateTzFromMeta = (name != null)) { runOnUiThread { refreshAll() } }
+                refreshAll()
+            }
         }.start()
     }
 
@@ -164,7 +156,7 @@ class MainActivity : Activity() {
                             val labels = res.map { x -> listOfNotNull(x.locality ?: x.featureName, x.adminArea, x.countryName).distinct().joinToString("، ") }
                             android.app.AlertDialog.Builder(this).setItems(labels.toTypedArray()) { _, i ->
                                 prefs.setOpt("auto_location", false)
-                                saveLocation(res[i].latitude, res[i].longitude, res[i].locality ?: res[i].featureName ?: labels[i])
+                                saveLocation(res[i].latitude, res[i].longitude, res[i].locality ?: res[i].featureName ?: labels[i], res[i].countryCode ?: "")
                             }.show()
                         }
                     }
@@ -417,8 +409,13 @@ class MainActivity : Activity() {
             isChecked = prefs.officialSync; setPadding(0, (6 * dp).toInt(), 0, 0)
             setOnCheckedChangeListener { _, on -> prefs.officialSync = on; Official.syncIfNeeded(this@MainActivity, force = true) { runOnUiThread { refreshAll() } }; refreshAll() }
         })
-        cityCard.addView(text(getString(if (prefs.isOfficial(d)) R.string.src_official
-            else if (prefs.officialSync && prefs.city.qch > 0) R.string.src_pending else R.string.src_calc), 12f, c(R.color.sub)))
+        val srcText = when {
+            prefs.isOfficial(d) -> getString(R.string.src_official)
+            prefs.isOnlineTimetable(d) -> getString(R.string.src_online, if (ar) prefs.effectiveMethod().nameAr else prefs.effectiveMethod().name)
+            prefs.officialSync && prefs.city.qch > 0 -> getString(R.string.src_pending)
+            else -> getString(R.string.src_calc)
+        }
+        cityCard.addView(text(srcText, 12f, c(R.color.sub)))
         if (prefs.officialSync) {
             cityCard.addView(Button(this).apply {
                 text = getString(R.string.fetch_official_now)
@@ -561,10 +558,36 @@ class MainActivity : Activity() {
         val sCard = card()
         val goldHdr = if ((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES) 0xFFF5C84C.toInt() else 0xFFB88922.toInt()
         sCard.addView(text(getString(R.string.settings), 14f, goldHdr, true))
+        sCard.addView(Switch(this).apply {
+            text = getString(R.string.auto_method); textSize = 14f; setTextColor(c(R.color.text)); font?.let { typeface = it }
+            isChecked = prefs.opt("auto_method"); setPadding(0, (6 * dp).toInt(), 0, (4 * dp).toInt())
+            setOnCheckedChangeListener { _, on ->
+                prefs.setOpt("auto_method", on)
+                prefs.clearOnlineCache()
+                Official.syncIfNeeded(this@MainActivity, force = true) { runOnUiThread { refreshAll() } }
+                refreshAll()
+            }
+        })
+        val effIdx = prefs.effectiveMethodIndex()
+        if (prefs.opt("auto_method")) {
+            val effName = if (ar) PrayerCalc.methods[effIdx].nameAr else PrayerCalc.methods[effIdx].name
+            sCard.addView(text(getString(R.string.auto_method_active, effName), 12f, c(R.color.sub)))
+        }
         sCard.addView(text(getString(R.string.method), 13f, c(R.color.text)))
-        sCard.addView(spinner(PrayerCalc.methods.map { if (ar) it.nameAr else it.name }, prefs.methodIndex) { prefs.methodIndex = it; refreshAll() })
+        sCard.addView(spinner(PrayerCalc.methods.map { if (ar) it.nameAr else it.name }, effIdx) {
+            prefs.setOpt("auto_method", false)
+            prefs.methodIndex = it
+            prefs.clearOnlineCache()
+            Official.syncIfNeeded(this, force = true) { runOnUiThread { refreshAll() } }
+            refreshAll()
+        })
         sCard.addView(text(getString(R.string.asr_method), 13f, c(R.color.text)))
-        sCard.addView(spinner(listOf(getString(R.string.asr_std), getString(R.string.asr_hanafi)), if (prefs.hanafi) 1 else 0) { prefs.hanafi = it == 1; refreshAll() })
+        sCard.addView(spinner(listOf(getString(R.string.asr_std), getString(R.string.asr_hanafi)), if (prefs.hanafi) 1 else 0) {
+            prefs.hanafi = it == 1
+            prefs.clearOnlineCache()
+            Official.syncIfNeeded(this, force = true) { runOnUiThread { refreshAll() } }
+            refreshAll()
+        })
         sCard.addView(text(getString(R.string.adjust), 13f, c(R.color.text)).apply { setPadding(0, (8 * dp).toInt(), 0, 0) })
         val range = (-15..15).toList()
         for (i in 0..4) {

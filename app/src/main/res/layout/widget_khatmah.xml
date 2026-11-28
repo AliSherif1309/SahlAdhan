@@ -42,7 +42,13 @@
     </LinearLayout>
     <LinearLayout android:id="@+id/panel" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
         android:orientation="vertical" android:gravity="center" android:background="@drawable/kh_right_bg" android:padding="8dp">
-        <ImageView android:id="@+id/qibla" android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/ic_kaaba" android:padding="2dp"/>
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center">
+            <ImageView android:id="@+id/qibla" android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/ic_kaaba" android:padding="2dp"/>
+            <ImageView android:id="@+id/refresh_loc" android:layout_width="28dp" android:layout_height="28dp"
+                android:src="@drawable/ic_refresh_loc" android:padding="3dp" android:layout_marginStart="8dp"
+                android:contentDescription="@string/o_refresh_loc"/>
+        </LinearLayout>
         <TextView android:id="@+id/hijri" android:fontFamily="@font/thmanyah" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:textColor="#D9FFFFFF" android:textSize="12sp" android:maxLines="1" android:layout_marginTop="2dp"/>
         <TextView android:id="@+id/extra" android:fontFamily="@font/thmanyah" android:layout_width="wrap_content" android:layout_height="wrap_content"

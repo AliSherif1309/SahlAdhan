@@ -77,6 +77,7 @@
     <string name="o_countdown">العد التنازلي</string>
     <string name="o_sunrise">سطر الشروق</string>
     <string name="o_qibla">زر القبلة</string>
+    <string name="o_refresh_loc">زر تحديث الموقع</string>
     <string name="o_b_times">مواقيت اليوم كاملة (عند التوسيع)</string>
     <string name="o_b_after">الصلاة التي بعدها</string>
     <string name="then">ثم</string>
@@ -89,10 +90,13 @@
     <string name="locating">جارٍ تحديد موقعك…</string>
     <string name="no_location">تعذّر تحديد الموقع. فعّل الموقع وحاول مرة أخرى.</string>
     <string name="no_results">لا توجد نتائج</string>
-    <string name="official_sync">استخدام مواقيت التقويم القطري الرسمية (إنترنت مرة يومياً)</string>
+    <string name="official_sync">استخدام المواقيت الرسمية (التقويم القطري / الجهات المعتمدة)</string>
     <string name="src_official">✓ مواقيت اليوم: التقويم القطري الرسمي</string>
+    <string name="src_online">✓ مواقيت اليوم: جدول رسمي (%1$s)</string>
     <string name="src_pending">مواقيت اليوم: محسوبة (لم تُنزَّل المواقيت الرسمية بعد)</string>
     <string name="src_calc">مواقيت اليوم: محسوبة حسب موقعك</string>
+    <string name="auto_method">اختيار طريقة الحساب تلقائياً حسب الموقع</string>
+    <string name="auto_method_active">الطريقة المفعّلة: %1$s</string>
     <string name="since">مضى على %1$s</string>
     <string name="since_short">مضى</string>
     <string name="remaining_short">باقي</string>

@@ -118,9 +118,28 @@ class SystemReceiver : BroadcastReceiver() {
     }
 }
 
-/** Passive background location updates when the user travels between cities */
+/** Passive background location updates & manual widget refresh */
 class LocationReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action == AutoLocation.ACTION_WIDGET_REFRESH) {
+            val app = ctx.applicationContext
+            val locCtx = app.localized()
+            if (!AutoLocation.hasPermission(app)) {
+                android.widget.Toast.makeText(locCtx, locCtx.getString(R.string.need_loc), android.widget.Toast.LENGTH_LONG).show()
+                app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            }
+            android.widget.Toast.makeText(locCtx, locCtx.getString(R.string.locating), android.widget.Toast.LENGTH_SHORT).show()
+            val pending = goAsync()
+            AutoLocation.refreshManual(app) { label ->
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    val msg = if (label != null) "📍 $label" else app.localized().getString(R.string.no_location)
+                    android.widget.Toast.makeText(app.localized(), msg, android.widget.Toast.LENGTH_SHORT).show()
+                }
+                pending.finish()
+            }
+            return
+        }
         val loc = if (android.os.Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(android.location.LocationManager.KEY_LOCATION_CHANGED, android.location.Location::class.java)
         } else {

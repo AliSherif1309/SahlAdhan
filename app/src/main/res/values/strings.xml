@@ -77,6 +77,7 @@
     <string name="o_countdown">Countdown</string>
     <string name="o_sunrise">Sunrise row</string>
     <string name="o_qibla">Qibla button</string>
+    <string name="o_refresh_loc">Location refresh button</string>
     <string name="o_b_times">All of today\'s times (expanded)</string>
     <string name="o_b_after">The prayer after next</string>
     <string name="then">Then</string>
@@ -89,10 +90,13 @@
     <string name="locating">Finding your location…</string>
     <string name="no_location">Could not get your location. Turn on Location and try again.</string>
     <string name="no_results">No results</string>
-    <string name="official_sync">Use the official Qatar Calendar times (internet once a day)</string>
+    <string name="official_sync">Use official online times (Qatar Calendar House / regional authority)</string>
     <string name="src_official">✓ Today\'s times: official Qatar Calendar House</string>
+    <string name="src_online">✓ Today\'s times: authoritative online (%1$s)</string>
     <string name="src_pending">Today\'s times: calculated (official times not downloaded yet)</string>
     <string name="src_calc">Today\'s times: calculated from your location</string>
+    <string name="auto_method">Auto-select method by location</string>
+    <string name="auto_method_active">Active method: %1$s</string>
     <string name="since">Since %1$s</string>
     <string name="since_short">since</string>
     <string name="remaining_short">in</string>
