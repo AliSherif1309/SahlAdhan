@@ -2,21 +2,28 @@ package com.sahl.adhan
 
 import android.content.Context
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 /**
- * Exact times from the official Qatar Calendar House site (qatarch.com/cal).
- * The page carries today's times for 13 cities; we fetch it at most a few times a day,
- * store today's times, and fall back to our own calculation whenever they're missing.
+ * Online timetable synchronization:
+ * 1. Qatar Calendar House (qatarch.com/cal) for Qatar & Gulf cities with a QCH id.
+ * 2. AlAdhan monthly calendar API for all other locations worldwide using the country's authoritative method.
  */
 object Official {
     private const val URL_CAL = "https://www.qatarch.com/cal"
+    private const val URL_ALADHAN = "https://api.aladhan.com/v1/calendar"
     val QATAR: ZoneId = ZoneId.of("Asia/Qatar")
 
     fun key(qch: Int, date: LocalDate) = "qch_${qch}_$date"
+    fun aladhanKey(date: LocalDate) = "al_$date"
+
+    fun aladhanSig(city: PrayerCalc.City, methodId: Int, hanafi: Boolean, ym: String): String =
+        String.format(Locale.ENGLISH, "%.2f_%.2f_%d_%d_%s", city.lat, city.lng, methodId, if (hanafi) 1 else 0, ym)
 
     /** Site shows 12-hour times without am/pm: convert to minutes after midnight */
     private fun toMin(s: String, row: Int): Int {
@@ -30,8 +37,8 @@ object Official {
         return h * 60 + m
     }
 
-    /** Blocking. Returns true if today's official times were saved. */
-    fun fetch(ctx: Context): Boolean = try {
+    /** Blocking. Returns true if today's official Qatar Calendar House times were saved. */
+    fun fetchQch(ctx: Context): Boolean = try {
         val con = (URL(URL_CAL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10000; readTimeout = 15000
             setRequestProperty("User-Agent", "Mozilla/5.0 (Android) SahlAdhan")
@@ -51,17 +58,112 @@ object Official {
         true
     } catch (e: Exception) { false }
 
+    fun fetch(ctx: Context): Boolean = fetchQch(ctx)
+
+    private fun parse24hMin(s: String): Int {
+        val clean = s.substringBefore(" ").trim()
+        val parts = clean.split(":")
+        return parts[0].toInt() * 60 + parts[1].toInt()
+    }
+
+    private fun fetchAlAdhanMonth(
+        ctx: Context,
+        city: PrayerCalc.City,
+        method: PrayerCalc.Method,
+        hanafi: Boolean,
+        year: Int,
+        month: Int,
+        updateTzFromMeta: Boolean = false,
+    ): Boolean {
+        return try {
+            val school = if (hanafi) 1 else 0
+            val urlStr = String.format(
+                Locale.ENGLISH,
+                "%s/%d/%d?latitude=%.5f&longitude=%.5f&method=%d&school=%d&latitudeAdjustmentMethod=3",
+                URL_ALADHAN, year, month, city.lat, city.lng, method.aladhanId, school
+            )
+            val con = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000; readTimeout = 15000
+                setRequestProperty("User-Agent", "SahlAdhan")
+            }
+            val body = con.inputStream.bufferedReader().readText()
+            val data = JSONObject(body).getJSONArray("data")
+            if (data.length() == 0) return false
+            val p = ctx.getSharedPreferences("sahl", Context.MODE_PRIVATE)
+            val ed = p.edit()
+            var metaTz: String? = null
+            var metaMethodName: String? = null
+            for (i in 0 until data.length()) {
+                val item = data.getJSONObject(i)
+                val gregStr = item.getJSONObject("date").getJSONObject("gregorian").getString("date") // DD-MM-YYYY
+                val dp = gregStr.split("-")
+                val d = LocalDate.of(dp[2].toInt(), dp[1].toInt(), dp[0].toInt())
+                val timings = item.getJSONObject("timings")
+                val mins = listOf("Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha").map { parse24hMin(timings.getString(it)) }
+                ed.putString(aladhanKey(d), mins.joinToString(","))
+                if (i == 0 && item.has("meta")) {
+                    val meta = item.getJSONObject("meta")
+                    metaTz = meta.optString("timezone", "").takeIf { it.isNotBlank() }
+                    metaMethodName = meta.optJSONObject("method")?.optString("name", "")?.takeIf { it.isNotBlank() }
+                }
+            }
+            if (updateTzFromMeta && metaTz != null) {
+                try {
+                    ZoneId.of(metaTz)
+                    ed.putString("c_tz", metaTz)
+                } catch (_: Exception) {}
+            }
+            ed.putString("al_sig", aladhanSig(city, method.aladhanId, hanafi, "$year-$month"))
+            ed.putString("al_method_name", metaMethodName ?: method.name)
+            ed.apply()
+            true
+        } catch (_: Exception) { false }
+    }
+
+    /** Blocking. Fetches current month (and next month if >= 27th) from AlAdhan API. */
+    fun fetchAlAdhan(
+        ctx: Context,
+        city: PrayerCalc.City,
+        method: PrayerCalc.Method,
+        hanafi: Boolean,
+        date: LocalDate,
+        updateTzFromMeta: Boolean = false,
+    ): Boolean {
+        val ok = fetchAlAdhanMonth(ctx, city, method, hanafi, date.year, date.monthValue, updateTzFromMeta)
+        if (ok && date.dayOfMonth >= 27) {
+            val next = date.plusMonths(1)
+            fetchAlAdhanMonth(ctx, city, method, hanafi, next.year, next.monthValue, false)
+        }
+        return ok
+    }
+
     /** Fetch in the background if today's times are missing, then refresh everything. */
-    fun syncIfNeeded(ctx: Context, force: Boolean = false, done: ((Boolean) -> Unit)? = null) {
+    fun syncIfNeeded(ctx: Context, force: Boolean = false, updateTzFromMeta: Boolean = false, done: ((Boolean) -> Unit)? = null) {
         val prefs = Prefs(ctx)
         val p = ctx.getSharedPreferences("sahl", Context.MODE_PRIVATE)
         if (!prefs.officialSync) { done?.invoke(false); return }
-        if (!force && p.getString("qch_last", "") == LocalDate.now(QATAR).toString()) { done?.invoke(true); return }
+        val c = prefs.city
         val app = ctx.applicationContext
-        Thread {
-            val ok = fetch(app)
-            if (ok) { Scheduler.scheduleAll(app); Widgets.updateAll(app) }
-            done?.invoke(ok)
-        }.start()
+        if (c.qch > 0) {
+            if (!force && p.getString("qch_last", "") == LocalDate.now(QATAR).toString()) { done?.invoke(true); return }
+            Thread {
+                val ok = fetchQch(app)
+                if (ok) { Scheduler.scheduleAll(app); Widgets.updateAll(app) }
+                done?.invoke(ok)
+            }.start()
+        } else {
+            val today = LocalDate.now(prefs.zone)
+            val m = prefs.effectiveMethod()
+            val sig = aladhanSig(c, m.aladhanId, prefs.hanafi, "${today.year}-${today.monthValue}")
+            if (!force && p.getString("al_sig", "") == sig && p.getString(aladhanKey(today), null) != null) {
+                done?.invoke(true)
+                return
+            }
+            Thread {
+                val ok = fetchAlAdhan(app, c, m, prefs.hanafi, today, updateTzFromMeta)
+                if (ok) { Scheduler.scheduleAll(app); Widgets.updateAll(app) }
+                done?.invoke(ok)
+            }.start()
+        }
     }
 }

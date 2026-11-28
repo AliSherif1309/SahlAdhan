@@ -45,6 +45,10 @@ object Widgets {
     private fun openApp(ctx: Context) = PendingIntent.getActivity(
         ctx, 1, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
+    private fun refreshLocation(ctx: Context) = PendingIntent.getBroadcast(
+        ctx, 41, Intent(ctx, LocationReceiver::class.java).setAction(AutoLocation.ACTION_WIDGET_REFRESH),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
     /** Live timer drawn by Android: counts down to t, or up from t when [since] */
     fun countdown(v: RemoteViews, id: Int, t: ZonedDateTime, since: Boolean = false) {
         val ms = t.toInstant().toEpochMilli() - System.currentTimeMillis()
@@ -76,6 +80,8 @@ object Widgets {
         v.setTextViewText(R.id.name, Names.row(c, r, t.toLocalDate()))
         v.setTextViewText(R.id.time, fmt(t))
         countdown(v, R.id.countdown, t, s.since)
+        v.setViewVisibility(R.id.refresh_loc, vis(pr.opt("refresh_loc")))
+        v.setOnClickPendingIntent(R.id.refresh_loc, refreshLocation(ctx))
         v.setOnClickPendingIntent(R.id.root, openApp(ctx))
         return v
     }
@@ -100,6 +106,8 @@ object Widgets {
             v.setInt(cells[slot], "setBackgroundResource", if (hi) R.drawable.cell_hi else R.drawable.cell_none)
             v.setTextColor(ts[slot], if (hi) GOLD else WHITE)
         }
+        v.setViewVisibility(R.id.refresh_loc, vis(prefs.opt("refresh_loc")))
+        v.setOnClickPendingIntent(R.id.refresh_loc, refreshLocation(ctx))
         v.setOnClickPendingIntent(R.id.root, openApp(ctx))
         return v
     }
@@ -136,8 +144,10 @@ object Widgets {
         v.setViewVisibility(R.id.countdown, vis(prefs.opt("countdown")))
         v.setViewVisibility(R.id.row1, vis(prefs.opt("sunrise")))
         v.setViewVisibility(R.id.qibla, vis(prefs.opt("qibla")))
+        v.setViewVisibility(R.id.refresh_loc, vis(prefs.opt("refresh_loc")))
         v.setOnClickPendingIntent(R.id.root, openApp(ctx))
         v.setOnClickPendingIntent(R.id.qibla, openQibla(ctx))
+        v.setOnClickPendingIntent(R.id.refresh_loc, refreshLocation(ctx))
         return v
     }
 

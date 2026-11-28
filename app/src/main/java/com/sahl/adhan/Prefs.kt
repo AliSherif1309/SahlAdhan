@@ -75,26 +75,57 @@ class Prefs(ctx: Context) {
     var officialSync: Boolean get() = p.getBoolean("officialSync", true); set(v) = p.edit().putBoolean("officialSync", v).apply()
 
     /** My location (GPS or search). Selected when cityIndex == cities.size */
-    fun setCustom(name: String, lat: Double, lng: Double, tz: String) {
-        // If it's within 40 km of an official Qatar Calendar city, use that city's official times
-        val near = PrayerCalc.cities.filter { it.qch > 0 }
+    fun setCustom(name: String, lat: Double, lng: Double, tz: String, country: String = "", elev: Double = 0.0) {
+        val cc = country.uppercase(Locale.ENGLISH).ifBlank { if (PrayerCalc.isInQatarBounds(lat, lng)) "QA" else "" }
+        // If it's within 40 km of an official Qatar city, use that city's official QCH times
+        val near = PrayerCalc.cities.filter { it.qch > 0 && it.country == "QA" }
             .minByOrNull { PrayerCalc.km(lat, lng, it.lat, it.lng) }
             ?.takeIf { PrayerCalc.km(lat, lng, it.lat, it.lng) <= 40.0 }
-        p.edit().putString("c_name", name).putFloat("c_lat", lat.toFloat()).putFloat("c_lng", lng.toFloat())
-            .putString("c_tz", tz).putInt("c_qch", near?.qch ?: 0)
-            .putInt("city", PrayerCalc.cities.size).apply()
+        val qch = if (cc == "QA" || (cc.isEmpty() && near != null)) near?.qch ?: 0 else 0
+        val oldLat = p.getFloat("c_lat", 0f).toDouble()
+        val oldLng = p.getFloat("c_lng", 0f).toDouble()
+        val moved = p.contains("c_lat") && PrayerCalc.km(oldLat, oldLng, lat, lng) > 1.0
+        val ed = p.edit().putString("c_name", name).putFloat("c_lat", lat.toFloat()).putFloat("c_lng", lng.toFloat())
+            .putString("c_tz", tz).putInt("c_qch", qch)
+            .putString("c_country", cc).putFloat("c_elev", elev.toFloat())
+            .putInt("city", PrayerCalc.cities.size)
+        if (moved) ed.remove("al_sig")
+        ed.apply()
     }
     val custom: PrayerCalc.City? get() = p.getString("c_name", null)?.let {
         PrayerCalc.City(it, it, p.getFloat("c_lat", 0f).toDouble(), p.getFloat("c_lng", 0f).toDouble(),
-            p.getString("c_tz", "Asia/Qatar")!!, p.getInt("c_qch", 0))
+            p.getString("c_tz", "Asia/Qatar")!!, p.getInt("c_qch", 0),
+            p.getString("c_country", "") ?: "", p.getFloat("c_elev", 0f).toDouble())
     }
 
     val city: PrayerCalc.City get() =
         if (cityIndex == PrayerCalc.cities.size) custom ?: PrayerCalc.cities[0]
         else PrayerCalc.cities[cityIndex.coerceIn(0, PrayerCalc.cities.lastIndex)]
 
-    /** True when today's times come from the official calendar */
+    fun effectiveMethodIndex(): Int {
+        if (opt("auto_method")) {
+            val c = city
+            if (c.country.isNotBlank()) return PrayerCalc.methodIndexForCountry(c.country)
+            if (c.qch > 0) return 0
+        }
+        return methodIndex.coerceIn(0, PrayerCalc.methods.lastIndex)
+    }
+
+    fun effectiveMethod(): PrayerCalc.Method = PrayerCalc.methods[effectiveMethodIndex()]
+
+    fun clearOnlineCache() { p.edit().remove("al_sig").apply() }
+
+    /** True when today's times come from the official Qatar Calendar House */
     fun isOfficial(date: LocalDate) = officialSync && city.qch > 0 && p.getString(Official.key(city.qch, date), null) != null
+
+    /** True when today's times come from the authoritative AlAdhan online timetable */
+    fun isOnlineTimetable(date: LocalDate): Boolean {
+        val c = city
+        if (!officialSync || c.qch > 0) return false
+        val expectedSig = Official.aladhanSig(c, effectiveMethod().aladhanId, hanafi, "${date.year}-${date.monthValue}")
+        return p.getString("al_sig", "") == expectedSig && p.getString(Official.aladhanKey(date), null) != null
+    }
+
     val zone: ZoneId get() = ZoneId.of(city.tz)
 
     /** Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha for a date */
@@ -110,8 +141,16 @@ class Prefs(ctx: Context) {
                 }
             }
         }
-        return PrayerCalc.compute(date, c, PrayerCalc.methods[methodIndex.coerceIn(0, PrayerCalc.methods.lastIndex)],
-            hanafi, IntArray(5) { adj(it) })
+        if (isOnlineTimetable(date)) {
+            p.getString(Official.aladhanKey(date), null)?.let { s ->
+                val mins = s.split(",").map { it.toInt() }
+                if (mins.size == 6) {
+                    val adjFor = intArrayOf(adj(0), 0, adj(1), adj(2), adj(3), adj(4))
+                    return mins.mapIndexed { r, m -> date.atStartOfDay(zone).plusMinutes((m + adjFor[r]).toLong()) }
+                }
+            }
+        }
+        return PrayerCalc.compute(date, c, effectiveMethod(), hanafi, IntArray(5) { adj(it) })
     }
 
     fun fard(date: LocalDate) = times(date).let { listOf(it[0], it[2], it[3], it[4], it[5]) }
@@ -204,10 +243,11 @@ object Options {
     val widget = listOf(
         "hijri" to R.string.o_hijri, "date" to R.string.o_date, "city" to R.string.o_city, "since" to R.string.o_since,
         "countdown" to R.string.o_countdown, "sunrise" to R.string.o_sunrise, "qibla" to R.string.o_qibla,
+        "refresh_loc" to R.string.o_refresh_loc,
     )
     val banner = listOf(
         "b_times" to R.string.o_b_times, "b_hijri" to R.string.o_hijri, "b_after" to R.string.o_b_after,
     )
-    val defaults = mapOf("auto_location" to true, "sound_in_silent" to false, "stop_volume" to true, "stop_flip" to true, "since" to true, "pre_adhan" to false, "iqama" to false, "hijri" to true, "date" to false, "city" to false, "countdown" to true,
-        "sunrise" to true, "qibla" to true, "b_times" to true, "b_hijri" to true, "b_after" to true)
+    val defaults = mapOf("auto_location" to true, "auto_method" to true, "sound_in_silent" to false, "stop_volume" to true, "stop_flip" to true, "since" to true, "pre_adhan" to false, "iqama" to false, "hijri" to true, "date" to false, "city" to false, "countdown" to true,
+        "sunrise" to true, "qibla" to true, "refresh_loc" to true, "b_times" to true, "b_hijri" to true, "b_after" to true)
 }

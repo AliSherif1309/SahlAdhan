@@ -12,37 +12,61 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
+import java.time.Duration
+import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 
 /**
- * Automatically keeps the prayer location up to date when the user travels,
- * and posts a notification whenever the location changes.
+ * Automatically keeps the prayer location up to date with high-precision location acquisition
+ * and non-disturbing notifications (low-importance channel, cooldown, and distance/shift gating).
  */
 object AutoLocation {
     const val ACTION_LOCATION = "com.sahl.adhan.LOCATION"
+    const val ACTION_WIDGET_REFRESH = "com.sahl.adhan.WIDGET_REFRESH"
+
     private const val PREF_LAST = "lastAutoLoc"
-    private const val CHANNEL_ID = "location"
+    private const val PREF_NOTIF_TIME = "lastLocNotifTime"
+    private const val PREF_NOTIF_LAT = "lastLocNotifLat"
+    private const val PREF_NOTIF_LNG = "lastLocNotifLng"
+
+    private const val CHANNEL_ID = "location_quiet"
     private const val NOTIF_ID = 501
-    private const val MIN_DISTANCE_KM = 5.0
+
     private const val MIN_CITY_CHECK_KM = 1.0
+    private const val MIN_SILENT_UPDATE_KM = 3.0
+    private const val NOTIFY_MIN_KM = 25.0
+    private const val NOTIFY_COOLDOWN_MS = 6 * 60 * 60_000L
+    private const val NOTIFY_MIN_SHIFT_MIN = 2L
+
     private const val MAX_ACCEPTABLE_ACC_M = 1500f
+    private const val PASSIVE_MAX_ACC_M = 500f
     private const val GOOD_ACC_M = 500f
-    private const val CITY_CHECK_ACC_M = 1000f
+    private const val CITY_CHECK_ACC_M = 300f
+    private const val HIGH_ACC_TARGET_M = 50f
+
     private const val PASSIVE_MIN_TIME_MS = 10 * 60_000L
     private const val PASSIVE_MIN_DIST_M = 1_000f
     private const val FG_INTERVAL_MS = 3 * 60_000L
     private const val BG_INTERVAL_MS = 15 * 60_000L
     private const val FIX_TIMEOUT_MS = 10_000L
 
+    data class GeoInfo(val label: String, val countryCode: String)
+
     fun hasPermission(ctx: Context): Boolean =
         ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ctx.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    fun hasFinePermission(ctx: Context): Boolean =
+        ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     fun hasBackgroundPermission(ctx: Context): Boolean =
         Build.VERSION.SDK_INT < 29 ||
@@ -91,16 +115,16 @@ object AutoLocation {
     /** Called by LocationReceiver when a passive background fix arrives. */
     fun onBackgroundLocation(ctx: Context, loc: Location, onDone: (() -> Unit)? = null) {
         val app = ctx.applicationContext
-        if (!Prefs(app).opt("auto_location") || (loc.hasAccuracy() && loc.accuracy > MAX_ACCEPTABLE_ACC_M)) {
+        if (!Prefs(app).opt("auto_location") || (loc.hasAccuracy() && loc.accuracy > PASSIVE_MAX_ACC_M)) {
             onDone?.invoke()
             return
         }
-        applyIfMoved(app, loc, onUpdated = null, onDone = onDone)
+        applyIfMoved(app, loc, silent = false, forceSave = false, onUpdated = null, onDone = onDone)
     }
 
     /**
      * Checks the current location if auto-location is enabled and throttled interval has elapsed.
-     * Updates the saved city, reschedules alerts, refreshes widgets, and notifies the user if moved.
+     * Silently updates the saved city, reschedules alerts, refreshes widgets, and only notifies on major travel.
      */
     fun checkIfNeeded(
         ctx: Context,
@@ -134,14 +158,48 @@ object AutoLocation {
         val maxCacheAge = if (force || !background) 2 * 60_000L else 10 * 60_000L
         val cachedAccurate = cached != null && (!cached.hasAccuracy() || cached.accuracy <= GOOD_ACC_M)
         if (cached != null && cachedAccurate && now - cached.time in 0..maxCacheAge) {
-            applyIfMoved(app, cached, onUpdated, onDone)
+            applyIfMoved(app, cached, silent = false, forceSave = false, onUpdated = onUpdated, onDone = onDone)
             return
         }
 
-        requestSingleFix(app, lm, cached) { loc ->
-            if (loc != null) applyIfMoved(app, loc, onUpdated, onDone)
+        acquireFix(app, lm, highPrecision = !background, fallback = cached) { loc ->
+            if (loc != null) applyIfMoved(app, loc, silent = false, forceSave = false, onUpdated = onUpdated, onDone = onDone)
             else onDone?.invoke()
         }
+    }
+
+    /** Manual high-precision refresh (used by "My location" button and Widget refresh icon). */
+    fun refreshManual(ctx: Context, onResult: (String?) -> Unit) {
+        val app = ctx.applicationContext
+        if (!hasPermission(app)) {
+            onResult(null)
+            return
+        }
+        val lm = app.getSystemService(LocationManager::class.java)
+        if (lm == null) {
+            onResult(null)
+            return
+        }
+        acquireFix(app, lm, highPrecision = true, fallback = null) { fix ->
+            val loc = fix ?: bestLastKnown(lm)?.takeIf { System.currentTimeMillis() - it.time <= 10 * 60_000L }
+            if (loc == null) {
+                onResult(null)
+                return@acquireFix
+            }
+            markUpdated(app)
+            applyIfMoved(app, loc, silent = true, forceSave = true, onUpdated = null, onDone = null, onLabelReady = onResult)
+        }
+    }
+
+    private fun isBetterFix(candidate: Location, current: Location?): Boolean {
+        if (current == null) return true
+        val timeDelta = candidate.time - current.time
+        if (abs(timeDelta) <= 5 * 60_000L) {
+            val cAcc = if (candidate.hasAccuracy()) candidate.accuracy else Float.MAX_VALUE
+            val bAcc = if (current.hasAccuracy()) current.accuracy else Float.MAX_VALUE
+            if (cAcc != bAcc) return cAcc < bAcc
+        }
+        return timeDelta > 0
     }
 
     private fun bestLastKnown(lm: LocationManager): Location? {
@@ -149,108 +207,196 @@ object AutoLocation {
             if (Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER)) {
                 add(LocationManager.FUSED_PROVIDER)
             }
-            add(LocationManager.NETWORK_PROVIDER)
             add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
             add(LocationManager.PASSIVE_PROVIDER)
         }
         var best: Location? = null
         for (prov in providers) {
             val loc = try { lm.getLastKnownLocation(prov) } catch (_: SecurityException) { null } catch (_: Exception) { null } ?: continue
             if (loc.hasAccuracy() && loc.accuracy > MAX_ACCEPTABLE_ACC_M) continue
-            if (best == null || loc.time > best.time) best = loc
+            if (isBetterFix(loc, best)) best = loc
         }
         return best
     }
 
-    private fun requestSingleFix(
+    private fun acquireFix(
         app: Context,
         lm: LocationManager,
+        highPrecision: Boolean,
         fallback: Location?,
         onResult: (Location?) -> Unit,
     ) {
-        val provider = when {
-            Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
-            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            else -> {
-                onResult(fallback)
-                return
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= 31 && lm.hasProvider(LocationManager.FUSED_PROVIDER)) {
+                add(LocationManager.FUSED_PROVIDER)
             }
+            if (highPrecision && hasFinePermission(app) && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                add(LocationManager.GPS_PROVIDER)
+            }
+            if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                add(LocationManager.NETWORK_PROVIDER)
+            }
+            if (isEmpty() && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                add(LocationManager.GPS_PROVIDER)
+            }
+        }
+        if (providers.isEmpty()) {
+            onResult(fallback)
+            return
         }
 
         val done = AtomicBoolean(false)
         val mainHandler = Handler(Looper.getMainLooper())
-        fun finish(loc: Location?) {
-            if (done.compareAndSet(false, true)) onResult(loc ?: fallback)
+        val lock = Any()
+        var best: Location? = null
+        var remaining = providers.size
+        val cancels = mutableListOf<CancellationSignal>()
+        val listeners = mutableListOf<LocationListener>()
+
+        fun finish() {
+            if (done.compareAndSet(false, true)) {
+                cancels.forEach { try { it.cancel() } catch (_: Exception) {} }
+                listeners.forEach { try { lm.removeUpdates(it) } catch (_: Exception) {} }
+                val res = synchronized(lock) { best } ?: fallback
+                onResult(res)
+            }
         }
 
-        try {
-            if (Build.VERSION.SDK_INT >= 30) {
-                val cancel = CancellationSignal()
-                val timeout = Runnable {
-                    cancel.cancel()
-                    finish(null)
+        val timeout = Runnable { finish() }
+        mainHandler.postDelayed(timeout, FIX_TIMEOUT_MS)
+
+        fun onCandidate(loc: Location?) {
+            var finishNow = false
+            synchronized(lock) {
+                if (loc != null && (!loc.hasAccuracy() || loc.accuracy <= MAX_ACCEPTABLE_ACC_M)) {
+                    if (isBetterFix(loc, best)) best = loc
+                    if (loc.hasAccuracy() && loc.accuracy <= HIGH_ACC_TARGET_M) finishNow = true
                 }
-                mainHandler.postDelayed(timeout, FIX_TIMEOUT_MS)
-                lm.getCurrentLocation(provider, cancel, app.mainExecutor) { loc ->
-                    mainHandler.removeCallbacks(timeout)
-                    finish(loc)
-                }
-            } else {
-                var listener: LocationListener? = null
-                val timeout = Runnable {
-                    listener?.let { try { lm.removeUpdates(it) } catch (_: Exception) {} }
-                    finish(null)
-                }
-                listener = LocationListener { loc ->
-                    mainHandler.removeCallbacks(timeout)
-                    finish(loc)
-                }
-                mainHandler.postDelayed(timeout, FIX_TIMEOUT_MS)
-                @Suppress("DEPRECATION")
-                lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+                remaining--
+                if (remaining <= 0) finishNow = true
             }
-        } catch (_: SecurityException) {
-            finish(null)
-        } catch (_: Exception) {
-            finish(null)
+            if (finishNow) {
+                mainHandler.removeCallbacks(timeout)
+                finish()
+            }
         }
+
+        for (prov in providers) {
+            try {
+                if (Build.VERSION.SDK_INT >= 31 && prov == LocationManager.FUSED_PROVIDER) {
+                    val cancel = CancellationSignal()
+                    cancels.add(cancel)
+                    val req = LocationRequest.Builder(0)
+                        .setQuality(if (highPrecision) LocationRequest.QUALITY_HIGH_ACCURACY else LocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
+                        .setDurationMillis(FIX_TIMEOUT_MS)
+                        .setMaxUpdates(1)
+                        .build()
+                    lm.getCurrentLocation(prov, req, cancel, app.mainExecutor) { loc -> onCandidate(loc) }
+                } else if (Build.VERSION.SDK_INT >= 30) {
+                    val cancel = CancellationSignal()
+                    cancels.add(cancel)
+                    lm.getCurrentLocation(prov, cancel, app.mainExecutor) { loc -> onCandidate(loc) }
+                } else {
+                    lateinit var listener: LocationListener
+                    listener = LocationListener { loc -> onCandidate(loc) }
+                    listeners.add(listener)
+                    @Suppress("DEPRECATION")
+                    lm.requestSingleUpdate(prov, listener, Looper.getMainLooper())
+                }
+            } catch (_: SecurityException) {
+                onCandidate(null)
+            } catch (_: Exception) {
+                onCandidate(null)
+            }
+        }
+    }
+
+    fun reverseGeocode(ctx: Context, lat: Double, lng: Double): GeoInfo {
+        val c = ctx.localized()
+        val addr = try {
+            @Suppress("DEPRECATION")
+            Geocoder(c, c.resources.configuration.locales[0]).getFromLocation(lat, lng, 1)?.firstOrNull()
+        } catch (_: Exception) { null }
+        val label = addr?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
+            ?: String.format(Locale.ENGLISH, "%.3f, %.3f", lat, lng)
+        val cc = addr?.countryCode?.uppercase(Locale.ENGLISH) ?: ""
+        return GeoInfo(label, cc)
+    }
+
+    private fun maxPrayerShiftMinutes(oldTimes: List<ZonedDateTime>, newTimes: List<ZonedDateTime>): Long {
+        if (oldTimes.size != newTimes.size) return Long.MAX_VALUE
+        var maxShift = 0L
+        for (i in oldTimes.indices) {
+            val diff = abs(Duration.between(oldTimes[i], newTimes[i]).toMinutes())
+            if (diff > maxShift) maxShift = diff
+        }
+        return maxShift
     }
 
     private fun applyIfMoved(
         app: Context,
         loc: Location,
+        silent: Boolean,
+        forceSave: Boolean,
         onUpdated: (() -> Unit)?,
         onDone: (() -> Unit)? = null,
+        onLabelReady: ((String?) -> Unit)? = null,
     ) {
         Thread {
+            var resolvedLabel: String? = null
             try {
                 val prefs = Prefs(app)
                 val cur = prefs.city
+                val oldTz = cur.tz
+                val oldCountry = cur.country
+                val oldTimes = prefs.fard(LocalDate.now(prefs.zone))
                 val newTz = ZoneId.systemDefault().id
                 val distKm = PrayerCalc.km(cur.lat, cur.lng, loc.latitude, loc.longitude)
-                if (distKm < MIN_CITY_CHECK_KM && cur.tz == newTz) return@Thread
+                if (!forceSave && distKm < MIN_CITY_CHECK_KM && oldTz == newTz) return@Thread
 
-                val c = app.localized()
-                val label = try {
-                    @Suppress("DEPRECATION")
-                    Geocoder(c, c.resources.configuration.locales[0]).getFromLocation(loc.latitude, loc.longitude, 1)
-                        ?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
-                } catch (_: Exception) { null } ?: String.format(Locale.ENGLISH, "%.3f, %.3f", loc.latitude, loc.longitude)
-
-                val newName = "📍 $label"
-                if (distKm < MIN_DISTANCE_KM && cur.tz == newTz) {
+                val geo = reverseGeocode(app, loc.latitude, loc.longitude)
+                val newName = "📍 ${geo.label}"
+                if (!forceSave && distKm < MIN_SILENT_UPDATE_KM && oldTz == newTz) {
                     val accurateForCity = !loc.hasAccuracy() || loc.accuracy <= CITY_CHECK_ACC_M
                     if (!accurateForCity || newName == cur.en) return@Thread
                 }
 
-                prefs.setCustom(newName, loc.latitude, loc.longitude, newTz)
+                val elev = if (loc.hasAltitude() && loc.altitude > 0.0) loc.altitude else 0.0
+                prefs.setCustom(newName, loc.latitude, loc.longitude, newTz, geo.countryCode, elev)
+                resolvedLabel = geo.label
+
+                val newTimes = prefs.fard(LocalDate.now(prefs.zone))
                 Official.syncIfNeeded(app, force = true) { onUpdated?.invoke() }
                 Scheduler.scheduleAll(app)
                 Widgets.updateAll(app)
-                notifyUpdated(app, label)
+
+                if (!silent) {
+                    val p = app.getSharedPreferences("sahl", Context.MODE_PRIVATE)
+                    val now = System.currentTimeMillis()
+                    val lastNotifTime = p.getLong(PREF_NOTIF_TIME, 0L)
+                    val lastLat = p.getFloat(PREF_NOTIF_LAT, cur.lat.toFloat()).toDouble()
+                    val lastLng = p.getFloat(PREF_NOTIF_LNG, cur.lng.toFloat()).toDouble()
+                    val distFromLastNotifKm = PrayerCalc.km(lastLat, lastLng, loc.latitude, loc.longitude)
+                    val tzChanged = oldTz != newTz
+                    val countryChanged = geo.countryCode.isNotBlank() && oldCountry.isNotBlank() && geo.countryCode != oldCountry
+                    val shiftMin = maxPrayerShiftMinutes(oldTimes, newTimes)
+                    val shouldNotify = tzChanged || countryChanged ||
+                        (distFromLastNotifKm >= NOTIFY_MIN_KM &&
+                            now - lastNotifTime >= NOTIFY_COOLDOWN_MS &&
+                            shiftMin >= NOTIFY_MIN_SHIFT_MIN)
+                    if (shouldNotify) {
+                        p.edit()
+                            .putLong(PREF_NOTIF_TIME, now)
+                            .putFloat(PREF_NOTIF_LAT, loc.latitude.toFloat())
+                            .putFloat(PREF_NOTIF_LNG, loc.longitude.toFloat())
+                            .apply()
+                        notifyUpdated(app, geo.label)
+                    }
+                }
                 onUpdated?.invoke()
             } finally {
+                onLabelReady?.invoke(resolvedLabel)
                 onDone?.invoke()
             }
         }.start()
@@ -262,7 +408,7 @@ object AutoLocation {
             if (!nm.areNotificationsEnabled()) return
             val c = app.localized()
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, c.getString(R.string.loc_channel), NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL_ID, c.getString(R.string.loc_channel), NotificationManager.IMPORTANCE_LOW)
             )
             val open = PendingIntent.getActivity(
                 app, 6, Intent(app, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
@@ -271,6 +417,7 @@ object AutoLocation {
                 .setContentTitle(c.getString(R.string.loc_updated_title, label))
                 .setContentText(c.getString(R.string.loc_updated_body))
                 .setContentIntent(open)
+                .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .build()
             nm.notify(NOTIF_ID, n)

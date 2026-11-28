@@ -1,0 +1,45 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.sahl.adhan.app-mergeDebugResources-2:/values-night-v8/values-night-v8.xml",
+            "map": [
+                {
+                    "source": "D:\\Sahl_Apps\\SahlAdhan\\app\\src\\main\\res\\values-night\\themes.xml",
+                    "from": {
+                        "startLines": "1",
+                        "startColumns": "4",
+                        "startOffsets": "17",
+                        "endLines": "6",
+                        "endColumns": "12",
+                        "endOffsets": "361"
+                    },
+                    "to": {
+                        "startLines": "9",
+                        "startColumns": "4",
+                        "startOffsets": "336",
+                        "endLines": "14",
+                        "endColumns": "12",
+                        "endOffsets": "675"
+                    }
+                },
+                {
+                    "source": "D:\\Sahl_Apps\\SahlAdhan\\app\\src\\main\\res\\values-night\\colors.xml",
+                    "from": {
+                        "startLines": "4,7,1,2,3,6,5",
+                        "startColumns": "4,4,4,4,4,4,4",
+                        "startOffsets": "148,265,17,60,108,226,186",
+                        "endColumns": "36,38,41,46,38,37,38",
+                        "endOffsets": "180,299,54,102,142,259,220"
+                    },
+                    "to": {
+                        "startLines": "2,3,4,5,6,7,8",
+                        "startColumns": "4,4,4,4,4,4,4",
+                        "startOffsets": "55,92,131,173,220,259,297",
+                        "endColumns": "36,38,41,46,38,37,38",
+                        "endOffsets": "87,126,168,215,254,292,331"
+                    }
+                }
+            ]
+        }
+    ]
+}

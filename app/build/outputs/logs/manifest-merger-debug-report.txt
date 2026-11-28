@@ -1,0 +1,277 @@
+-- Merging decision tree log ---
+manifest
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:2:1-80:12
+INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:2:1-80:12
+INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:2:1-80:12
+INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:2:1-80:12
+	package
+		INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml
+	android:versionName
+		INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml
+	android:versionCode
+		INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml
+	xmlns:android
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:2:11-69
+permission#com.sahl.permission.UNION
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:4:5-122
+	android:label
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:4:58-83
+	android:protectionLevel
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:4:84-119
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:4:17-57
+uses-permission#com.sahl.permission.UNION
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:5:5-65
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:5:22-62
+uses-permission#android.permission.POST_NOTIFICATIONS
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:6:5-77
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:6:22-74
+uses-permission#android.permission.RECEIVE_BOOT_COMPLETED
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:7:5-81
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:7:22-78
+uses-permission#android.permission.SCHEDULE_EXACT_ALARM
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:8:5-79
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:8:22-76
+uses-permission#android.permission.VIBRATE
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:9:5-66
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:9:22-63
+uses-permission#android.permission.FOREGROUND_SERVICE
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:10:5-77
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:10:22-74
+uses-permission#android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:11:5-92
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:11:22-89
+uses-permission#android.permission.WAKE_LOCK
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:12:5-68
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:12:22-65
+uses-permission#android.permission.INTERNET
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:13:5-67
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:13:22-64
+uses-permission#android.permission.ACCESS_COARSE_LOCATION
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:14:5-81
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:14:22-78
+uses-permission#android.permission.ACCESS_FINE_LOCATION
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:15:5-79
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:15:22-76
+uses-permission#android.permission.ACCESS_BACKGROUND_LOCATION
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:16:5-85
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:16:22-82
+queries
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:18:5-32:15
+package#com.aly.sahlpdf
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:19:9-51
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:19:18-48
+package#com.sahl.pdf
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:20:9-48
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:20:18-45
+package#com.sahl.home
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:21:9-49
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:21:18-46
+package#com.aly.sahlsync
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:22:9-52
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:22:18-49
+package#com.sahl.tools
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:23:9-50
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:23:18-47
+package#com.sahl.files
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:24:9-50
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:24:18-47
+package#com.sahl.gallery
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:25:9-52
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:25:18-49
+package#com.sahl.camera
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:26:9-51
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:26:18-48
+package#com.sahl.messages
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:27:9-53
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:27:18-50
+package#com.sahl.contacts
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:28:9-53
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:28:18-50
+package#com.sahl.phone
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:29:9-50
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:29:18-47
+package#com.sahl.qibla
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:30:9-50
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:30:18-47
+package#com.aly.trueqibla
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:31:9-53
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:31:18-50
+application
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:34:5-79:19
+INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:34:5-79:19
+	android:extractNativeLibs
+		INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml
+	android:supportsRtl
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:37:9-35
+	android:label
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:35:9-41
+	android:roundIcon
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:36:44-89
+	android:icon
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:36:9-43
+	android:theme
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:38:9-41
+activity#com.sahl.adhan.MainActivity
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:40:9-45:20
+	android:exported
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:40:48-71
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:40:19-47
+intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:41:13-44:29
+action#android.intent.action.MAIN
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:42:17-69
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:42:25-66
+category#android.intent.category.LAUNCHER
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:43:17-77
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:43:27-74
+activity#com.sahl.adhan.RuqyahActivity
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:47:9-108
+	android:label
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:47:75-105
+	android:exported
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:47:50-74
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:47:19-49
+receiver#com.sahl.adhan.AlarmReceiver
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:48:9-76
+	android:exported
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:48:49-73
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:48:19-48
+receiver#com.sahl.adhan.LocationReceiver
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:49:9-79
+	android:exported
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:49:52-76
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:49:19-51
+service#com.sahl.adhan.AdhanService
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:50:9-120
+	android:exported
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:50:47-71
+	android:foregroundServiceType
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:50:72-117
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:50:18-46
+receiver#com.sahl.adhan.KhatmahWidget
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:51:9-54:20
+	android:label
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:51:74-112
+	android:exported
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:51:49-73
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:51:19-48
+intent-filter#action:name:android.appwidget.action.APPWIDGET_UPDATE
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:52:13-111
+action#android.appwidget.action.APPWIDGET_UPDATE
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:52:28-95
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:52:36-92
+meta-data#android.appwidget.provider
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:53:13-112
+	android:resource
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:53:66-109
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:53:24-65
+receiver#com.sahl.adhan.SystemReceiver
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:56:9-65:20
+	android:exported
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:56:50-73
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:56:19-49
+intent-filter#action:name:android.intent.action.BOOT_COMPLETED+action:name:android.intent.action.DATE_CHANGED+action:name:android.intent.action.LOCKED_BOOT_COMPLETED+action:name:android.intent.action.MY_PACKAGE_REPLACED+action:name:android.intent.action.TIMEZONE_CHANGED+action:name:android.intent.action.TIME_SET
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:57:13-64:29
+action#android.intent.action.BOOT_COMPLETED
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:58:17-79
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:58:25-76
+action#android.intent.action.LOCKED_BOOT_COMPLETED
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:59:17-86
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:59:25-83
+action#android.intent.action.TIME_SET
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:60:17-73
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:60:25-70
+action#android.intent.action.TIMEZONE_CHANGED
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:61:17-81
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:61:25-78
+action#android.intent.action.DATE_CHANGED
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:62:17-77
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:62:25-74
+action#android.intent.action.MY_PACKAGE_REPLACED
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:63:17-84
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:63:25-81
+receiver#com.sahl.adhan.CompactWidget
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:67:9-70:20
+	android:label
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:67:74-112
+	android:exported
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:67:49-73
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:67:19-48
+receiver#com.sahl.adhan.WideWidget
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:71:9-74:20
+	android:label
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:71:71-106
+	android:exported
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:71:46-70
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:71:19-45
+provider#com.sahl.adhan.UnionProvider
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:76:9-77:90
+	android:readPermission
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:77:37-87
+	android:authorities
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:76:49-91
+	android:exported
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:77:13-36
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:76:19-48
+activity#com.sahl.adhan.SahlCrashActivity
+ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:78:9-105
+	android:process
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:78:78-102
+	android:exported
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:78:53-77
+	android:name
+		ADDED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml:78:19-52
+uses-sdk
+INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml
+INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from D:\Sahl_Apps\SahlAdhan\app\src\main\AndroidManifest.xml
