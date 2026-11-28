@@ -7,6 +7,7 @@ import android.net.Uri
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.chrono.HijrahDate
 import java.util.Locale
 
 /** Index into the 5 prayers: 0 Fajr, 1 Dhuhr, 2 Asr, 3 Maghrib, 4 Isha */
@@ -54,7 +55,25 @@ class Prefs(ctx: Context) {
     /** "system", "ar" or "en" */
     var lang: String get() = p.getString("lang", "ar") ?: "ar"; set(v) = p.edit().putString("lang", v).apply()
     var fullSound: String get() = p.getString("fullSound", "adhan_beautiful") ?: "adhan_beautiful"; set(v) = p.edit().putString("fullSound", v).apply()
+    var fajrSound: String get() = p.getString("fajrSound", "same") ?: "same"; set(v) = p.edit().putString("fajrSound", v).apply()
     var shortSound: String get() = p.getString("shortSound", "takbir") ?: "takbir"; set(v) = p.edit().putString("shortSound", v).apply()
+    var adhanVolPct: Int get() = p.getInt("adhanVolPct", 80).coerceIn(20, 100); set(v) = p.edit().putInt("adhanVolPct", v.coerceIn(20, 100)).apply()
+
+    /** Hijri date adjustment (-2..+2 days) */
+    var hijriOffset: Int get() = p.getInt("hijriOffset", 0).coerceIn(-2, 2); set(v) = p.edit().putInt("hijriOffset", v.coerceIn(-2, 2)).apply()
+    fun hijriDate(day: LocalDate): HijrahDate = HijrahDate.from(day.plusDays(hijriOffset.toLong()))
+
+    /** Sunnah & night times */
+    var imsakMin: Int get() = p.getInt("imsakMin", 10).coerceIn(5, 30); set(v) = p.edit().putInt("imsakMin", v.coerceIn(5, 30)).apply()
+    fun sunnah(date: LocalDate): PrayerCalc.SunnahTimes =
+        PrayerCalc.sunnahTimes(times(date), times(date.plusDays(1))[0], imsakMin)
+
+    /** Mosque Quiet Mode (Auto-DND) */
+    fun dndEnabled(i: Int) = p.getBoolean("dnd_on$i", true)
+    fun setDndEnabled(i: Int, v: Boolean) = p.edit().putBoolean("dnd_on$i", v).apply()
+    var dndStartAtIqama: Boolean get() = p.getBoolean("dndStartAtIqama", false); set(v) = p.edit().putBoolean("dndStartAtIqama", v).apply()
+    var dndDurationMin: Int get() = p.getInt("dndDurationMin", 20).coerceIn(5, 60); set(v) = p.edit().putInt("dndDurationMin", v.coerceIn(5, 60)).apply()
+    var dndJumuahMin: Int get() = p.getInt("dndJumuahMin", 45).coerceIn(15, 90); set(v) = p.edit().putInt("dndJumuahMin", v.coerceIn(15, 90)).apply()
 
     var showBanner: Boolean get() = p.getBoolean("banner", true); set(v) = p.edit().putBoolean("banner", v).apply()
 
@@ -213,6 +232,7 @@ object Sounds {
         Sound("adhan_classic", R.string.s_adhan_classic),
         Sound("alarm", R.string.s_alarm),
     )
+    val fajr = listOf(Sound("same", R.string.s_same_as_full)) + full
     val short = listOf(
         Sound("takbir", R.string.s_takbir),
         Sound("chime_soft", R.string.s_chime_soft),
@@ -248,6 +268,10 @@ object Options {
     val banner = listOf(
         "b_times" to R.string.o_b_times, "b_hijri" to R.string.o_hijri, "b_after" to R.string.o_b_after,
     )
-    val defaults = mapOf("auto_location" to true, "auto_method" to true, "sound_in_silent" to false, "stop_volume" to true, "stop_flip" to true, "since" to true, "pre_adhan" to false, "iqama" to false, "hijri" to true, "date" to false, "city" to false, "countdown" to true,
+    val defaults = mapOf("auto_location" to true, "auto_method" to true, "sound_in_silent" to false, "stop_volume" to true, "stop_flip" to true,
+        "fade_in" to true, "custom_vol" to false, "auto_dnd" to false,
+        "suhoor_alert" to false, "tahajjud_alert" to false, "adhkar_morning" to false, "adhkar_evening" to false,
+        "fast_mon_thu" to false, "fast_white_days" to false, "sunnah_expanded" to true,
+        "since" to true, "pre_adhan" to false, "iqama" to false, "hijri" to true, "date" to false, "city" to false, "countdown" to true,
         "sunrise" to true, "qibla" to true, "refresh_loc" to true, "b_times" to true, "b_hijri" to true, "b_after" to true)
 }

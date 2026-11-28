@@ -17,11 +17,23 @@ import java.time.ZonedDateTime
 object Scheduler {
     const val EXTRA_PRAYER = "prayer"
     const val EXTRA_MODE = "mode"
+    const val EXTRA_DND_MIN = "dnd_min"
+    const val EXTRA_REMINDER_KIND = "rem_kind"
     const val ACTION_ALERT = "com.sahl.adhan.ALERT"
     const val ACTION_REFRESH = "com.sahl.adhan.REFRESH"
     const val ACTION_LOC_CHECK = "com.sahl.adhan.LOC_CHECK"
+    const val ACTION_DND_START = "com.sahl.adhan.DND_START"
+    const val ACTION_DND_END = "com.sahl.adhan.DND_END"
+    const val ACTION_REMINDER = "com.sahl.adhan.REMINDER"
+    private const val REQ_DND_START = 50
     private const val REQ_REFRESH = 100
     private const val REQ_LOC = 101
+    private const val REQ_SUHOOR = 102
+    private const val REQ_TAHAJJUD = 103
+    private const val REQ_FAST = 104
+    private const val REQ_DND_END = 106
+    private const val REQ_ADHKAR_AM = 107
+    private const val REQ_ADHKAR_PM = 108
     private const val REQ_TEST = 200
 
     fun canExact(ctx: Context): Boolean {
@@ -87,7 +99,60 @@ object Scheduler {
         setAt(ctx, boundary.toInstant().toEpochMilli() + 1000,
             pi(ctx, REQ_REFRESH, Intent(ctx, AlarmReceiver::class.java).setAction(ACTION_REFRESH)))
 
+        // Mosque Quiet Mode (Auto-DND) per prayer
+        val dndActive = prefs.opt("auto_dnd") && PrayerQuietMode.hasAccess(ctx)
+        for (i in 0..4) {
+            val offsetMin = if (prefs.dndStartAtIqama && prefs.opt("iqama") && prefs.iqamaEnabled(i)) prefs.iqamaMin(i).toLong() else 0L
+            val tToday = today[i].plusMinutes(offsetMin)
+            val tTomorrow = tomorrow[i].plusMinutes(offsetMin)
+            val t = if (tToday.isAfter(now)) tToday else tTomorrow
+            val dur = if (i == 1 && t.dayOfWeek == java.time.DayOfWeek.FRIDAY) prefs.dndJumuahMin else prefs.dndDurationMin
+            val p = pi(ctx, REQ_DND_START + i, Intent(ctx, AlarmReceiver::class.java).setAction(ACTION_DND_START).putExtra(EXTRA_DND_MIN, dur))
+            if (!dndActive || !prefs.dndEnabled(i) || prefs.alert(i) == ALERT_OFF) { am.cancel(p); continue }
+            setAt(ctx, t.toInstant().toEpochMilli(), p)
+        }
+
+        // Sunnah & Adhkar reminders
+        val sunnahToday = prefs.sunnah(now.toLocalDate())
+        val sunnahTomorrow = prefs.sunnah(now.toLocalDate().plusDays(1))
+        fun schedRem(req: Int, kind: String, enabled: Boolean, t1: ZonedDateTime, t2: ZonedDateTime) {
+            val p = pi(ctx, req, Intent(ctx, AlarmReceiver::class.java).setAction(ACTION_REMINDER).putExtra(EXTRA_REMINDER_KIND, kind))
+            if (!enabled) { am.cancel(p); return }
+            val t = if (t1.isAfter(now)) t1 else t2
+            if (t.isAfter(now)) setAt(ctx, t.toInstant().toEpochMilli(), p)
+        }
+        schedRem(REQ_SUHOOR, "suhoor", prefs.opt("suhoor_alert"), sunnahToday.imsak, sunnahTomorrow.imsak)
+        schedRem(REQ_TAHAJJUD, "tahajjud", prefs.opt("tahajjud_alert"), sunnahToday.lastThird, sunnahTomorrow.lastThird)
+        schedRem(REQ_ADHKAR_AM, "adhkar_am", prefs.opt("adhkar_morning"), today[0].plusMinutes(20), tomorrow[0].plusMinutes(20))
+        schedRem(REQ_ADHKAR_PM, "adhkar_pm", prefs.opt("adhkar_evening"), today[2].plusMinutes(20), tomorrow[2].plusMinutes(20))
+
+        // Sunnah fasting eve reminder (20:00 the night before Monday/Thursday or Hijri 13/14/15)
+        val fastP = pi(ctx, REQ_FAST, Intent(ctx, AlarmReceiver::class.java).setAction(ACTION_REMINDER).putExtra(EXTRA_REMINDER_KIND, "fast"))
+        val monThu = prefs.opt("fast_mon_thu")
+        val whiteDays = prefs.opt("fast_white_days")
+        if (!monThu && !whiteDays) {
+            am.cancel(fastP)
+        } else {
+            var nextFastEve: ZonedDateTime? = null
+            for (dOff in 0..35) {
+                val eveDate = now.toLocalDate().plusDays(dOff.toLong())
+                val candidate = eveDate.atTime(20, 0).atZone(prefs.zone)
+                if (!candidate.isAfter(now)) continue
+                val fastDay = eveDate.plusDays(1)
+                val dow = fastDay.dayOfWeek
+                val isMonThu = monThu && (dow == java.time.DayOfWeek.MONDAY || dow == java.time.DayOfWeek.THURSDAY)
+                val hDay = prefs.hijriDate(fastDay).get(java.time.temporal.ChronoField.DAY_OF_MONTH)
+                val isWhite = whiteDays && hDay in 13..15
+                if (isMonThu || isWhite) { nextFastEve = candidate; break }
+            }
+            if (nextFastEve != null) setAt(ctx, nextFastEve.toInstant().toEpochMilli(), fastP) else am.cancel(fastP)
+        }
+
         scheduleLocationCheck(ctx)
+    }
+
+    fun scheduleDndEnd(ctx: Context, millis: Long) {
+        setAt(ctx, millis, pi(ctx, REQ_DND_END, Intent(ctx, AlarmReceiver::class.java).setAction(ACTION_DND_END)))
     }
 
     fun scheduleLocationCheck(ctx: Context) {
@@ -125,6 +190,8 @@ object Scheduler {
             setSound(null, null); enableVibration(true)
         }
         nm.createNotificationChannel(silent)
+        val reminders = NotificationChannel("reminders", c.getString(R.string.reminders_channel), NotificationManager.IMPORTANCE_DEFAULT)
+        nm.createNotificationChannel(reminders)
         val key = shortKey ?: Prefs(ctx).shortSound
         val label = Sounds.short.firstOrNull { it.key == key }?.label ?: R.string.alert_short
         val short = NotificationChannel("short_$key", c.getString(R.string.alert_short) + " · " + c.getString(label),
