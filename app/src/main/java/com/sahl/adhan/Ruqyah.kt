@@ -71,10 +71,22 @@ class RuqyahActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadItems()
+        val basePad = (16 * dp).toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
-            setPadding((16 * dp).toInt(), (16 * dp).toInt(), (16 * dp).toInt(), (16 * dp).toInt())
+            setPadding(basePad, basePad, basePad, basePad)
+            setOnApplyWindowInsetsListener { v, insets ->
+                val (l, t, r, b) = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    val ins = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                    intArrayOf(ins.left, ins.top, ins.right, ins.bottom)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intArrayOf(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                }
+                v.setPadding(basePad + l, basePad + t, basePad + r, basePad + b)
+                insets
+            }
         }
         setContentView(root)
 
