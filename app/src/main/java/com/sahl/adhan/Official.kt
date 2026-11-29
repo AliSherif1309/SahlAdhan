@@ -37,26 +37,50 @@ object Official {
         return h * 60 + m
     }
 
+    private fun pruneOldKeys(
+        p: android.content.SharedPreferences,
+        ed: android.content.SharedPreferences.Editor,
+        prefix: String,
+        cutoff: LocalDate,
+    ) {
+        for (k in p.all.keys) {
+            if (!k.startsWith(prefix)) continue
+            val dateStr = k.substringAfterLast('_')
+            try {
+                if (LocalDate.parse(dateStr).isBefore(cutoff)) ed.remove(k)
+            } catch (_: Exception) {}
+        }
+    }
+
     /** Blocking. Returns true if today's official Qatar Calendar House times were saved. */
-    fun fetchQch(ctx: Context): Boolean = try {
-        val con = (URL(URL_CAL).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 10000; readTimeout = 15000
-            setRequestProperty("User-Agent", "Mozilla/5.0 (Android) SahlAdhan")
+    fun fetchQch(ctx: Context): Boolean {
+        var con: HttpURLConnection? = null
+        return try {
+            con = (URL(URL_CAL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000; readTimeout = 15000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Android) SahlAdhan")
+            }
+            val html = con.inputStream.bufferedReader().use { it.readText() }
+            val json = Regex("prayData\\s*=\\s*(\\[.*?\\]);", RegexOption.DOT_MATCHES_ALL).find(html)!!.groupValues[1]
+            val arr = JSONArray(json)
+            val today = LocalDate.now(QATAR)
+            val p = ctx.getSharedPreferences("sahl", Context.MODE_PRIVATE)
+            val ed = p.edit()
+            pruneOldKeys(p, ed, "qch_", today.minusDays(2))
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val mins = listOf("fajr", "shrouq", "thahr", "aser", "moghreb", "ishaa")
+                    .mapIndexed { r, k -> toMin(o.getString(k), r) }
+                ed.putString(key(o.getInt("cityId"), today), mins.joinToString(","))
+            }
+            ed.putString("qch_last", today.toString()).apply()
+            true
+        } catch (_: Exception) {
+            false
+        } finally {
+            con?.disconnect()
         }
-        val html = con.inputStream.bufferedReader().readText()
-        val json = Regex("prayData\\s*=\\s*(\\[.*?\\]);", RegexOption.DOT_MATCHES_ALL).find(html)!!.groupValues[1]
-        val arr = JSONArray(json)
-        val today = LocalDate.now(QATAR)
-        val ed = ctx.getSharedPreferences("sahl", Context.MODE_PRIVATE).edit()
-        for (i in 0 until arr.length()) {
-            val o = arr.getJSONObject(i)
-            val mins = listOf("fajr", "shrouq", "thahr", "aser", "moghreb", "ishaa")
-                .mapIndexed { r, k -> toMin(o.getString(k), r) }
-            ed.putString(key(o.getInt("cityId"), today), mins.joinToString(","))
-        }
-        ed.putString("qch_last", today.toString()).apply()
-        true
-    } catch (e: Exception) { false }
+    }
 
     fun fetch(ctx: Context): Boolean = fetchQch(ctx)
 
@@ -75,6 +99,7 @@ object Official {
         month: Int,
         updateTzFromMeta: Boolean = false,
     ): Boolean {
+        var con: HttpURLConnection? = null
         return try {
             val school = if (hanafi) 1 else 0
             val urlStr = String.format(
@@ -82,15 +107,16 @@ object Official {
                 "%s/%d/%d?latitude=%.5f&longitude=%.5f&method=%d&school=%d&latitudeAdjustmentMethod=3",
                 URL_ALADHAN, year, month, city.lat, city.lng, method.aladhanId, school
             )
-            val con = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            con = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10000; readTimeout = 15000
                 setRequestProperty("User-Agent", "SahlAdhan")
             }
-            val body = con.inputStream.bufferedReader().readText()
+            val body = con.inputStream.bufferedReader().use { it.readText() }
             val data = JSONObject(body).getJSONArray("data")
             if (data.length() == 0) return false
             val p = ctx.getSharedPreferences("sahl", Context.MODE_PRIVATE)
             val ed = p.edit()
+            pruneOldKeys(p, ed, "al_", LocalDate.now().minusDays(7))
             var metaTz: String? = null
             var metaMethodName: String? = null
             for (i in 0 until data.length()) {
@@ -117,7 +143,11 @@ object Official {
             ed.putString("al_method_name", metaMethodName ?: method.name)
             ed.apply()
             true
-        } catch (_: Exception) { false }
+        } catch (_: Exception) {
+            false
+        } finally {
+            con?.disconnect()
+        }
     }
 
     /** Blocking. Fetches current month (and next month if >= 27th) from AlAdhan API. */

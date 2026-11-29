@@ -106,7 +106,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 }
                 val i = Intent(ctx, MainActivity::class.java).putExtra("open_tab", tab)
                 if (cat.isNotEmpty()) i.putExtra("open_adhkar", cat)
-                val open = PendingIntent.getActivity(ctx, 20 + kind.hashCode() and 0xFF, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                val open = PendingIntent.getActivity(ctx, 700 + (kind.hashCode() and 0x3F), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 val n = SahlNotif.apply(ctx, Notification.Builder(ctx, "reminders"))
                     .setContentTitle(c.getString(titleRes))
                     .setContentText(c.getString(bodyRes))

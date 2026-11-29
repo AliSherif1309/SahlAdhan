@@ -193,7 +193,7 @@ class RuqyahActivity : Activity() {
 object Qibla {
     const val PKG = "com.sahl.qibla"
     const val LEGACY_PKG = "com.aly.trueqibla"
-    const val RELEASES = "https://github.com/AliSherif1309/TrueQibla-Android/releases/latest"
+    const val RELEASES = "https://github.com/AliSherif1309/SahlQibla/releases/latest"
     fun intent(ctx: Context): Intent {
         val pm = ctx.packageManager
         val launch = pm.getLaunchIntentForPackage(PKG) ?: pm.getLaunchIntentForPackage(LEGACY_PKG)
