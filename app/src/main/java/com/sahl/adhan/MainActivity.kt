@@ -232,6 +232,7 @@ class MainActivity : Activity() {
             navBar.setPadding(l + (4 * dp).toInt(), (6 * dp).toInt(), r + (4 * dp).toInt(), b + (8 * dp).toInt())
             insets
         }
+        root.requestApplyInsets()
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(navBar, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)

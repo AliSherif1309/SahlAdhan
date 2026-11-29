@@ -59,7 +59,19 @@ class SahlCrashActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val log = intent.getStringExtra("log") ?: "No report"
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 80, 40, 40) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 24, 40, 40) }
+        box.setOnApplyWindowInsetsListener { v, insets ->
+            val (l, t, r, b) = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val ins = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                intArrayOf(ins.left, ins.top, ins.right, ins.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                intArrayOf(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            }
+            v.setPadding(40 + l, 24 + t, 40 + r, 40 + b)
+            insets
+        }
+        box.requestApplyInsets()
         box.addView(TextView(this).apply { text = "Sahl crash report"; textSize = 22f })
         box.addView(Button(this).apply {
             text = "Copy report"
