@@ -210,12 +210,27 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding((16 * dp).toInt(), (16 * dp).toInt(), (16 * dp).toInt(), (24 * dp).toInt())
         }
-        scroll = ScrollView(this).apply { addView(body) }
+        scroll = ScrollView(this).apply {
+            clipToPadding = false
+            addView(body)
+        }
         navBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(c(R.color.card))
             setPadding((4 * dp).toInt(), (6 * dp).toInt(), (4 * dp).toInt(), (8 * dp).toInt())
             elevation = 8 * dp
+        }
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val (l, t, r, b) = if (Build.VERSION.SDK_INT >= 30) {
+                val ins = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                intArrayOf(ins.left, ins.top, ins.right, ins.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                intArrayOf(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            }
+            scroll.setPadding(l, t, r, 0)
+            navBar.setPadding(l + (4 * dp).toInt(), (6 * dp).toInt(), r + (4 * dp).toInt(), b + (8 * dp).toInt())
+            insets
         }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(navBar, LinearLayout.LayoutParams(-1, -2))
