@@ -66,11 +66,11 @@ class RuqyahActivity : Activity() {
     private lateinit var bar: android.widget.ProgressBar
     private lateinit var counter: LinearLayout
     private lateinit var cardScroll: ScrollView
-    private var backCallback: android.window.OnBackInvokedCallback? = null
+    private var backCallback: Any? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        SahlCore.catchCrashes(this)
         super.onCreate(savedInstanceState)
-        SahlUi.applySystemBarAppearance(this)
         loadItems()
         val basePad = (16 * dp).toInt()
         val root = LinearLayout(this).apply {
@@ -90,15 +90,10 @@ class RuqyahActivity : Activity() {
             }
         }
         setContentView(root)
+        SahlUi.applySystemBarAppearance(this)
+        root.post { SahlUi.applySystemBarAppearance(this) }
 
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            val cb = android.window.OnBackInvokedCallback { finish() }
-            backCallback = cb
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(
-                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                cb,
-            )
-        }
+        backCallback = SahlUi.registerBackCallback(this) { finish() }
 
         root.addView(label(getString(R.string.ruqyah), 24f, getColor(R.color.emerald), true).apply { gravity = Gravity.CENTER })
         root.addView(
@@ -181,14 +176,12 @@ class RuqyahActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putInt("pos", pos)
         outState.putInt("left", left)
-        outState.putInt("scrollY", cardScroll.scrollY)
+        if (::cardScroll.isInitialized) outState.putInt("scrollY", cardScroll.scrollY)
     }
 
     override fun onDestroy() {
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
-            backCallback = null
-        }
+        SahlUi.unregisterBackCallback(this, backCallback)
+        backCallback = null
         super.onDestroy()
     }
 
