@@ -32,10 +32,7 @@ object CalendarTab {
         val loc = act.resources.configuration.locales[0]
         val today = ZonedDateTime.now(prefs.zone).toLocalDate()
 
-        fun txt(s: String, sz: Float, col: Int, bold: Boolean = false) = TextView(act).apply {
-            text = s; textSize = sz; setTextColor(col)
-            typeface = Typeface.create(font ?: Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
-        }
+        fun txt(s: String, sz: Float, col: Int, bold: Boolean = false) = SahlUi.text(act, s, sz, col, bold)
         fun card(): LinearLayout = LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
@@ -47,10 +44,12 @@ object CalendarTab {
         // Month navigation card
         val navCard = card()
         val nav = LinearLayout(act).apply { gravity = Gravity.CENTER_VERTICAL }
-        nav.addView(Button(act).apply {
-            text = if (ar) "→" else "←"
-            setOnClickListener { onChangeMonth(month.minusMonths(1)) }
-        }, LinearLayout.LayoutParams((48 * dp).toInt(), -2))
+        nav.addView(
+            SahlUi.iconButton(act, R.drawable.ic_arrow_back, act.getString(R.string.prev_month)) {
+                onChangeMonth(month.minusMonths(1))
+            },
+            LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt()),
+        )
         val monthTitle = month.atDay(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", loc))
         val hStart = prefs.hijriDate(month.atDay(1)).format(DateTimeFormatter.ofPattern("MMMM", loc))
         val hEnd = prefs.hijriDate(month.atEndOfMonth()).format(DateTimeFormatter.ofPattern("MMMM yyyy", loc))
@@ -60,16 +59,20 @@ object CalendarTab {
             addView(txt(monthTitle, 17f, c(R.color.text), true).apply { gravity = Gravity.CENTER })
             addView(txt(hRange, 12f, c(R.color.sub)).apply { gravity = Gravity.CENTER })
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        nav.addView(Button(act).apply {
-            text = if (ar) "←" else "→"
-            setOnClickListener { onChangeMonth(month.plusMonths(1)) }
-        }, LinearLayout.LayoutParams((48 * dp).toInt(), -2))
+        nav.addView(
+            SahlUi.iconButton(act, R.drawable.ic_arrow_forward, act.getString(R.string.next_month)) {
+                onChangeMonth(month.plusMonths(1))
+            },
+            LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt()),
+        )
         navCard.addView(nav)
 
-        navCard.addView(Button(act).apply {
-            text = act.getString(R.string.share_month)
-            setOnClickListener { shareMonth(act, prefs, month) }
-        })
+        navCard.addView(
+            SahlUi.pillButton(act, act.getString(R.string.share_month), iconRes = R.drawable.ic_share, primary = false) {
+                shareMonth(act, prefs, month)
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() },
+        )
 
         // Occasions in this month
         val occasions = mutableListOf<String>()
@@ -91,7 +94,7 @@ object CalendarTab {
         if (occasions.isNotEmpty()) {
             navCard.addView(txt(occasions.joinToString(" · "), 12f, c(R.color.gold), true).apply {
                 gravity = Gravity.CENTER
-                setPadding(0, (4 * dp).toInt(), 0, 0)
+                setPadding(0, (6 * dp).toInt(), 0, 0)
             })
         }
 
@@ -124,6 +127,7 @@ object CalendarTab {
             val isWhite = hDay in 13..15
             val isFri = d.dayOfWeek == java.time.DayOfWeek.FRIDAY
             val row = LinearLayout(act).apply {
+                gravity = Gravity.CENTER_VERTICAL
                 setPadding((2 * dp).toInt(), (5 * dp).toInt(), (2 * dp).toInt(), (5 * dp).toInt())
                 if (isToday) {
                     background = GradientDrawable().apply { setColor(0x220B5D4B); cornerRadius = 8 * dp }
@@ -132,10 +136,23 @@ object CalendarTab {
                 }
             }
             val dayCol = if (isToday) c(R.color.emerald) else if (isWhite) c(R.color.gold) else c(R.color.text)
-            val dayLabel = "${d.dayOfMonth}/${hDay}" + if (isWhite) "◦" else ""
-            row.addView(txt(dayLabel, 11f, dayCol, isToday || isWhite).apply {
-                gravity = Gravity.CENTER; maxLines = 1
-            }, LinearLayout.LayoutParams(0, -2, 1.3f))
+            val dayCell = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                addView(txt("${d.dayOfMonth}/$hDay", 11f, dayCol, isToday || isWhite).apply {
+                    gravity = Gravity.CENTER; maxLines = 1
+                })
+                if (isWhite) {
+                    addView(
+                        SahlUi.iconView(act, R.drawable.ic_white_day, 7, c(R.color.gold)).apply {
+                            layoutParams = LinearLayout.LayoutParams((7 * dp).toInt(), (7 * dp).toInt()).apply {
+                                marginStart = (2 * dp).toInt()
+                            }
+                        },
+                    )
+                }
+            }
+            row.addView(dayCell, LinearLayout.LayoutParams(0, -2, 1.3f))
             for (k in 0..5) {
                 row.addView(txt(Widgets.fmt(times[k]), 11f, if (isToday) c(R.color.emerald) else c(R.color.text), isToday).apply {
                     gravity = Gravity.CENTER; maxLines = 1

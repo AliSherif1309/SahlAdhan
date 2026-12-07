@@ -143,8 +143,20 @@ object Banner {
             .setCategory(Notification.CATEGORY_STATUS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, c.getString(R.string.times_btn), open).build())
-            .addAction(Notification.Action.Builder(null, c.getString(R.string.qibla), qibla).build())
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_mosque),
+                    c.getString(R.string.times_btn),
+                    open,
+                ).build(),
+            )
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(ctx, R.drawable.ic_qibla),
+                    c.getString(R.string.qibla),
+                    qibla,
+                ).build(),
+            )
             .build()
         nm.notify(ID, n)
     }

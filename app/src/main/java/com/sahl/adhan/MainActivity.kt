@@ -29,6 +29,18 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class MainActivity : Activity() {
+    companion object {
+        private const val STATE_TAB = "state_tab"
+        private const val STATE_ADHKAR_CAT = "state_adhkar_cat"
+        private const val STATE_VIEW_DATE = "state_view_date"
+        private const val STATE_CAL_MONTH = "state_cal_month"
+        private const val STATE_SCROLL_Y = "state_scroll_y"
+
+        private var updateChecked = false
+        private var updatePrompted = false
+        private var cachedNewer: Updater.Release? = null
+    }
+
     private lateinit var prefs: Prefs
     private lateinit var body: LinearLayout
     private lateinit var scroll: ScrollView
@@ -42,7 +54,11 @@ class MainActivity : Activity() {
     private var currentTab = 0
     private var adhkarCat = AdhkarTab.CAT_MORNING
     private lateinit var calMonth: YearMonth
-    private val font by lazy { try { resources.getFont(R.font.thmanyah) } catch (e: Exception) { null } }
+    private var pendingScrollY = 0
+    private val font get() = SahlUi.font(this)
+
+    private var backCallback: android.window.OnBackInvokedCallback? = null
+    private var backRegistered = false
 
     private data class HeroScheduleCache(
         val date: LocalDate,
@@ -111,21 +127,31 @@ class MainActivity : Activity() {
         pickCode: Int,
         save: (String) -> Unit,
     ) {
-        parent.addView(text(getString(title), 13f, c(R.color.text)).apply { setPadding(0, (8 * dp).toInt(), 0, 0) })
+        parent.addView(text(getString(title), 13f, c(R.color.text)).apply { setPadding(0, (10 * dp).toInt(), 0, (2 * dp).toInt()) })
         val avail = Sounds.available(this, list, customKey)
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val sel = avail.indexOfFirst { it.key == current }.coerceAtLeast(0)
         row.addView(spinner(avail.map { getString(it.label) }, sel) { save(avail[it].key); refreshAll() },
             LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(Button(this).apply { text = getString(R.string.preview); setOnClickListener { play(avail[sel].key) } })
-        row.addView(Button(this).apply { text = getString(R.string.stop); setOnClickListener { stopPreview() } })
+        row.addView(
+            SahlUi.pillButton(this, getString(R.string.preview), iconRes = R.drawable.ic_play, compact = true) {
+                play(avail[sel].key)
+            },
+            LinearLayout.LayoutParams(-2, -2).apply { marginStart = (6 * dp).toInt() },
+        )
+        row.addView(
+            SahlUi.pillButton(this, getString(R.string.stop), iconRes = R.drawable.ic_stop, compact = true) {
+                stopPreview()
+            },
+            LinearLayout.LayoutParams(-2, -2).apply { marginStart = (6 * dp).toInt() },
+        )
         parent.addView(row)
-        parent.addView(Button(this).apply {
-            text = getString(R.string.pick_file)
-            setOnClickListener {
+        parent.addView(
+            SahlUi.pillButton(this, getString(R.string.pick_file), iconRes = R.drawable.ic_folder, compact = true) {
                 startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), pickCode)
-            }
-        })
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = (6 * dp).toInt() },
+        )
     }
 
     @Deprecated("Activity result")
@@ -150,7 +176,9 @@ class MainActivity : Activity() {
                 else -> prefs.fajrSound = key
             }
             Toast.makeText(this, getString(R.string.custom_saved), Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) { Toast.makeText(this, "✗", Toast.LENGTH_SHORT).show() }
+        } catch (e: Exception) {
+            Toast.makeText(this, getString(R.string.custom_save_fail), Toast.LENGTH_SHORT).show()
+        }
         refreshAll()
     }
 
@@ -164,7 +192,7 @@ class MainActivity : Activity() {
         AutoLocation.refreshManual(this) { label ->
             runOnUiThread {
                 if (label == null) Toast.makeText(this, getString(R.string.no_location), Toast.LENGTH_LONG).show()
-                else Toast.makeText(this, "📍 $label", Toast.LENGTH_SHORT).show()
+                else Toast.makeText(this, getString(R.string.loc_updated_title, label), Toast.LENGTH_SHORT).show()
                 refreshAll()
             }
         }
@@ -175,7 +203,7 @@ class MainActivity : Activity() {
         Thread {
             val geo = if (name == null) AutoLocation.reverseGeocode(this, lat, lng)
             else AutoLocation.GeoInfo(name, country)
-            prefs.setCustom("📍 ${geo.label}", lat, lng, java.time.ZoneId.systemDefault().id, geo.countryCode)
+            prefs.setCustom(geo.label, lat, lng, java.time.ZoneId.systemDefault().id, geo.countryCode)
             if (name == null) AutoLocation.markUpdated(this)
             runOnUiThread {
                 Official.syncIfNeeded(this, force = true, updateTzFromMeta = (name != null)) { runOnUiThread { refreshAll() } }
@@ -185,9 +213,26 @@ class MainActivity : Activity() {
     }
 
     private fun searchCity() {
-        val input = EditText(this).apply { hint = getString(R.string.search_hint) }
-        android.app.AlertDialog.Builder(this).setTitle(getString(R.string.search_city)).setView(input)
-            .setPositiveButton("🔍") { _, _ ->
+        val input = EditText(this).apply {
+            hint = getString(R.string.search_hint)
+            setTextColor(c(R.color.text))
+            setHintTextColor(c(R.color.sub))
+            SahlUi.applyFont(this)
+            setSingleLine(true)
+            setPadding((14 * dp).toInt(), (12 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(c(R.color.bg))
+                cornerRadius = 14 * dp
+                setStroke((1 * dp).toInt().coerceAtLeast(1), 0x440B5D4B)
+            }
+        }
+        SahlUi.sahlDialog(
+            ctx = this,
+            title = getString(R.string.search_city),
+            bodyView = input,
+            positiveLabel = getString(R.string.search_action),
+            negativeLabel = getString(android.R.string.cancel),
+            onPositive = {
                 val q = input.text.toString().trim()
                 if (q.isNotEmpty()) Thread {
                     val res = try {
@@ -195,26 +240,62 @@ class MainActivity : Activity() {
                         android.location.Geocoder(this, resources.configuration.locales[0]).getFromLocationName(q, 8) ?: emptyList()
                     } catch (e: Exception) { emptyList() }
                     runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
                         if (res.isEmpty()) Toast.makeText(this, getString(R.string.no_results), Toast.LENGTH_LONG).show()
                         else {
                             val labels = res.map { x -> listOfNotNull(x.locality ?: x.featureName, x.adminArea, x.countryName).distinct().joinToString("، ") }
-                            android.app.AlertDialog.Builder(this).setItems(labels.toTypedArray()) { _, i ->
-                                prefs.setOpt("auto_location", false)
-                                saveLocation(res[i].latitude, res[i].longitude, res[i].locality ?: res[i].featureName ?: labels[i], res[i].countryCode ?: "")
-                            }.show()
+                            val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                            lateinit var sheet: android.app.Dialog
+                            labels.forEachIndexed { i, lbl ->
+                                listBox.addView(
+                                    text(lbl, 15f, c(R.color.text), false).apply {
+                                        setPadding((12 * dp).toInt(), (13 * dp).toInt(), (12 * dp).toInt(), (13 * dp).toInt())
+                                        background = SahlUi.rippleSurface(
+                                            bgColor = android.graphics.Color.TRANSPARENT,
+                                            rippleColor = 0x1A0B5D4B,
+                                            cornerRadiusPx = 12 * dp,
+                                        )
+                                        setOnClickListener {
+                                            sheet.dismiss()
+                                            prefs.setOpt("auto_location", false)
+                                            saveLocation(res[i].latitude, res[i].longitude, res[i].locality ?: res[i].featureName ?: lbl, res[i].countryCode ?: "")
+                                        }
+                                    },
+                                    LinearLayout.LayoutParams(-1, -2),
+                                )
+                            }
+                            sheet = SahlUi.sahlBottomSheet(
+                                ctx = this,
+                                title = getString(R.string.search_city),
+                                bodyView = listBox,
+                                negativeLabel = getString(android.R.string.cancel),
+                            )
                         }
                     }
                 }.start()
-            }.setNegativeButton("✕", null).show()
+            },
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         SahlCore.catchCrashes(this)
         super.onCreate(savedInstanceState)
+        SahlUi.applySystemBarAppearance(this)
         prefs = Prefs(this)
         calMonth = YearMonth.now(prefs.zone)
         Scheduler.ensureChannels(this)
-        handleIntentExtras(intent)
+        newer = cachedNewer
+
+        if (savedInstanceState != null) {
+            currentTab = savedInstanceState.getInt(STATE_TAB, 0).coerceIn(0, 3)
+            adhkarCat = savedInstanceState.getString(STATE_ADHKAR_CAT) ?: AdhkarTab.CAT_MORNING
+            viewDate = savedInstanceState.getString(STATE_VIEW_DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            calMonth = savedInstanceState.getString(STATE_CAL_MONTH)?.let { runCatching { YearMonth.parse(it) }.getOrNull() }
+                ?: YearMonth.now(prefs.zone)
+            pendingScrollY = savedInstanceState.getInt(STATE_SCROLL_Y, 0)
+        } else {
+            handleIntentExtras(intent)
+        }
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body = LinearLayout(this).apply {
@@ -248,6 +329,64 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_TAB, currentTab)
+        outState.putString(STATE_ADHKAR_CAT, adhkarCat)
+        viewDate?.let { outState.putString(STATE_VIEW_DATE, it.toString()) }
+        outState.putString(STATE_CAL_MONTH, calMonth.toString())
+        outState.putInt(STATE_SCROLL_Y, scroll.scrollY)
+    }
+
+    override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= 33 && backRegistered) {
+            backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            backRegistered = false
+        }
+        super.onDestroy()
+    }
+
+    private fun shouldInterceptBack(): Boolean = currentTab != 0 || viewDate != null
+
+    private fun handleBackAction(): Boolean {
+        if (currentTab != 0) {
+            currentTab = 0
+            scroll.scrollTo(0, 0)
+            render()
+            return true
+        }
+        if (viewDate != null) {
+            viewDate = null
+            render()
+            return true
+        }
+        return false
+    }
+
+    private fun syncBackCallback() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val want = shouldInterceptBack()
+        if (want && !backRegistered) {
+            val cb = backCallback ?: android.window.OnBackInvokedCallback { handleBackAction() }.also { backCallback = it }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                cb,
+            )
+            backRegistered = true
+        } else if (!want && backRegistered) {
+            backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            backRegistered = false
+        }
+    }
+
+    @Deprecated("Back navigation")
+    override fun onBackPressed() {
+        if (!handleBackAction()) {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -267,22 +406,24 @@ class MainActivity : Activity() {
     }
 
     private var newer: Updater.Release? = null
-    private var checked = false
     private var updateMsg: String? = null
 
     override fun onResume() {
         super.onResume()
         prefsRev++; heroCache = null
         Scheduler.scheduleAll(this); Widgets.updateAll(this); render()
+        if (pendingScrollY > 0) {
+            val targetY = pendingScrollY
+            pendingScrollY = 0
+            scroll.post { scroll.scrollTo(0, targetY) }
+        }
         Official.syncIfNeeded(this) { ok -> if (ok) runOnUiThread { prefsRev++; heroCache = null; Widgets.updateAll(this); render() } }
         AutoLocation.syncPassiveRegistration(this)
         AutoLocation.checkIfNeeded(this, onUpdated = { runOnUiThread { prefsRev++; heroCache = null; Widgets.updateAll(this); render() } })
-        if (!checked) { checked = true; checkUpdates(false) }
+        if (!updateChecked) { updateChecked = true; checkUpdates(false) }
         tickerHandler.removeCallbacks(ticker)
         tickerHandler.post(ticker)
     }
-
-    private var updatePrompted = false
 
     private fun checkUpdates(manual: Boolean) {
         if (manual) { updateMsg = getString(R.string.checking); render() }
@@ -290,19 +431,22 @@ class MainActivity : Activity() {
             val r = Updater.fetchNewer()
             runOnUiThread {
                 newer = r
+                cachedNewer = r
                 updateMsg = if (r == null && manual) getString(R.string.up_to_date) else null
                 render()
                 if (r != null && (manual || !updatePrompted) && !isFinishing && !isDestroyed) {
                     updatePrompted = true
-                    android.app.AlertDialog.Builder(this)
-                        .setTitle(getString(R.string.update_available, r.name))
-                        .setMessage(r.notes.ifBlank { getString(R.string.install_update) })
-                        .setPositiveButton(R.string.install_update) { _, _ ->
+                    SahlUi.sahlDialog(
+                        ctx = this,
+                        title = getString(R.string.update_available, r.name),
+                        message = r.notes.ifBlank { getString(R.string.install_update) },
+                        positiveLabel = getString(R.string.install_update),
+                        negativeLabel = getString(android.R.string.cancel),
+                        onPositive = {
                             Updater.downloadAndInstall(this, r)
                             Toast.makeText(this, getString(R.string.downloading), Toast.LENGTH_LONG).show()
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
+                        },
+                    )
                 }
                 if (manual) {
                     Toast.makeText(this, if (r != null) getString(R.string.update_available, r.name)
@@ -323,9 +467,7 @@ class MainActivity : Activity() {
         body.addView(this)
     }
 
-    private fun text(s: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
-        text = s; textSize = size; setTextColor(color); setTypeface(font ?: typeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
-    }
+    private fun text(s: String, size: Float, color: Int, bold: Boolean = false) = SahlUi.text(this, s, size, color, bold)
 
     private fun spinner(items: List<String>, selected: Int, onPick: (Int) -> Unit) = Spinner(this).apply {
         adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items)
@@ -339,17 +481,18 @@ class MainActivity : Activity() {
     private fun renderNavBar() {
         navBar.removeAllViews()
         val tabs = listOf(
-            Triple(0, "🕌", R.string.tab_today),
-            Triple(1, "📿", R.string.tab_adhkar),
-            Triple(2, "📅", R.string.tab_calendar),
-            Triple(3, "⚙️", R.string.tab_settings),
+            Triple(0, R.drawable.ic_mosque, R.string.tab_today),
+            Triple(1, R.drawable.ic_adhkar, R.string.tab_adhkar),
+            Triple(2, R.drawable.ic_calendar, R.string.tab_calendar),
+            Triple(3, R.drawable.ic_settings, R.string.tab_settings),
         )
-        for ((idx, icon, labelId) in tabs) {
+        for ((idx, iconRes, labelId) in tabs) {
             val active = idx == currentTab
+            val tint = if (active) c(R.color.emerald) else c(R.color.sub)
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(0, (4 * dp).toInt(), 0, (4 * dp).toInt())
+                setPadding(0, (6 * dp).toInt(), 0, (4 * dp).toInt())
                 if (active) {
                     background = GradientDrawable().apply { setColor(0x1A0B5D4B); cornerRadius = 12 * dp }
                 }
@@ -361,8 +504,14 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            item.addView(text(icon, 16f, if (active) c(R.color.emerald) else c(R.color.sub), active).apply { gravity = Gravity.CENTER })
-            item.addView(text(getString(labelId), 11f, if (active) c(R.color.emerald) else c(R.color.sub), active).apply {
+            item.addView(
+                SahlUi.iconView(this, iconRes, 21, tint).apply {
+                    layoutParams = LinearLayout.LayoutParams((21 * dp).toInt(), (21 * dp).toInt()).apply {
+                        bottomMargin = (2 * dp).toInt()
+                    }
+                },
+            )
+            item.addView(text(getString(labelId), 11f, tint, active).apply {
                 gravity = Gravity.CENTER; maxLines = 1
             })
             navBar.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
@@ -426,6 +575,7 @@ class MainActivity : Activity() {
         body.removeAllViews()
         heroCountdown = null; heroLabel = null; heroProgress = null
         renderNavBar()
+        syncBackCallback()
         when (currentTab) {
             0 -> renderToday()
             1 -> AdhkarTab.render(this, body, dp, font, adhkarCat) { adhkarCat = it; render() }
@@ -475,34 +625,44 @@ class MainActivity : Activity() {
 
         // Quick links
         val links = LinearLayout(this).apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() } }
-        links.addView(Button(this).apply { text = getString(R.string.qibla); setOnClickListener { startActivity(Qibla.intent(this@MainActivity)) } },
-            LinearLayout.LayoutParams(0, -2, 1f))
-        links.addView(Button(this).apply {
-            text = getString(R.string.post_salah_short)
-            setOnClickListener { currentTab = 1; adhkarCat = AdhkarTab.CAT_POST_SALAH; render() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        links.addView(Button(this).apply { text = getString(R.string.ruqyah); setOnClickListener { startActivity(Intent(this@MainActivity, RuqyahActivity::class.java)) } },
-            LinearLayout.LayoutParams(0, -2, 1f))
+        links.addView(
+            SahlUi.pillButton(this, getString(R.string.qibla), iconRes = R.drawable.ic_qibla, outlined = true, compact = true) {
+                startActivity(Qibla.intent(this@MainActivity))
+            },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (6 * dp).toInt() },
+        )
+        links.addView(
+            SahlUi.pillButton(this, getString(R.string.post_salah_short), iconRes = R.drawable.ic_adhkar, outlined = true, compact = true) {
+                currentTab = 1; adhkarCat = AdhkarTab.CAT_POST_SALAH; render()
+            },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (6 * dp).toInt() },
+        )
+        links.addView(
+            SahlUi.pillButton(this, getString(R.string.ruqyah), iconRes = R.drawable.ic_ruqyah, outlined = true, compact = true) {
+                startActivity(Intent(this@MainActivity, RuqyahActivity::class.java))
+            },
+            LinearLayout.LayoutParams(0, -2, 1f),
+        )
         body.addView(links)
 
         newer?.let { r ->
             val u = card()
             u.addView(text(getString(R.string.update_available, r.name), 16f, c(R.color.emerald), true))
             if (r.notes.isNotBlank()) u.addView(text(r.notes, 13f, c(R.color.sub)))
-            u.addView(Button(this).apply {
-                text = getString(R.string.install_update)
-                setOnClickListener {
+            u.addView(
+                SahlUi.pillButton(this, getString(R.string.install_update), primary = true) {
                     Updater.downloadAndInstall(this@MainActivity, r)
                     Toast.makeText(this@MainActivity, getString(R.string.downloading), Toast.LENGTH_LONG).show()
-                }
-            })
+                },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() },
+            )
         }
 
         // Day timetable with prev/next arrows & calendar picker
         val times = prefs.times(d)
         val labels = listOf(R.string.fajr, R.string.sunrise, R.string.dhuhr, R.string.asr, R.string.maghrib, R.string.isha)
         val tCard = card()
-        val nav = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, (4 * dp).toInt()) }
+        val nav = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, (6 * dp).toInt()) }
         val dayPrefix = when (d) {
             today -> getString(R.string.today) + " · "
             today.plusDays(1) -> getString(R.string.tomorrow) + " · "
@@ -510,22 +670,29 @@ class MainActivity : Activity() {
             else -> ""
         }
         val dateText = d.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", loc))
-        nav.addView(Button(this).apply {
-            text = if (ar) "→" else "←"
-            setOnClickListener { viewDate = d.minusDays(1); render() }
-        }, LinearLayout.LayoutParams((48 * dp).toInt(), -2))
-        nav.addView(Button(this).apply {
-            text = "📅 $dayPrefix$dateText"
-            setOnClickListener {
-                android.app.DatePickerDialog(this@MainActivity, { _, y, m, dom ->
+        nav.addView(
+            SahlUi.iconButton(this, R.drawable.ic_arrow_back, getString(R.string.prev_day)) {
+                viewDate = d.minusDays(1); render()
+            },
+            LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt()),
+        )
+        nav.addView(
+            SahlUi.pillButton(this, "$dayPrefix$dateText", iconRes = R.drawable.ic_calendar, compact = true) {
+                android.app.DatePickerDialog(this@MainActivity, R.style.SahlDatePickerTheme, { _, y, m, dom ->
                     viewDate = LocalDate.of(y, m + 1, dom); render()
                 }, d.year, d.monthValue - 1, d.dayOfMonth).show()
-            }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        nav.addView(Button(this).apply {
-            text = if (ar) "←" else "→"
-            setOnClickListener { viewDate = d.plusDays(1); render() }
-        }, LinearLayout.LayoutParams((48 * dp).toInt(), -2))
+            },
+            LinearLayout.LayoutParams(0, -2, 1f).apply {
+                marginStart = (6 * dp).toInt()
+                marginEnd = (6 * dp).toInt()
+            },
+        )
+        nav.addView(
+            SahlUi.iconButton(this, R.drawable.ic_arrow_forward, getString(R.string.next_day)) {
+                viewDate = d.plusDays(1); render()
+            },
+            LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt()),
+        )
         tCard.addView(nav)
         if (!isToday) {
             val subNav = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, (6 * dp).toInt()) }
@@ -568,7 +735,7 @@ class MainActivity : Activity() {
             setOnClickListener { prefs.setOpt("sunnah_expanded", !expanded); render() }
         }
         sunHdr.addView(text(getString(R.string.sunnah_times), 14f, c(R.color.gold), true), LinearLayout.LayoutParams(0, -2, 1f))
-        sunHdr.addView(text(if (expanded) "▲" else "▼", 13f, c(R.color.sub)))
+        sunHdr.addView(SahlUi.iconView(this, if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, 20, c(R.color.sub)))
         sunCard.addView(sunHdr)
         if (expanded) {
             val st = prefs.sunnah(d)
@@ -591,7 +758,7 @@ class MainActivity : Activity() {
         val ar = Names.isArabic(this)
         val today = ZonedDateTime.now(prefs.zone).toLocalDate()
         val d = viewDate ?: today
-        val goldHdr = if ((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES) 0xFFF5C84C.toInt() else 0xFFB88922.toInt()
+        val goldHdr = if (SahlUi.isNight(this)) 0xFFF5C84C.toInt() else 0xFFB88922.toInt()
 
         // 1. Language
         val langCard = card()
@@ -609,26 +776,30 @@ class MainActivity : Activity() {
             if (it < PrayerCalc.cities.size) prefs.setOpt("auto_location", false)
             prefs.cityIndex = it; Official.syncIfNeeded(this, force = true) { runOnUiThread { refreshAll() } }; refreshAll()
         })
-        val locRow = LinearLayout(this)
-        locRow.addView(Button(this).apply { text = getString(R.string.my_location); setOnClickListener { useGps() } }, LinearLayout.LayoutParams(0, -2, 1f))
-        locRow.addView(Button(this).apply { text = getString(R.string.search_city); setOnClickListener { searchCity() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        val locRow = LinearLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (6 * dp).toInt(); bottomMargin = (4 * dp).toInt() }
+        }
+        locRow.addView(
+            SahlUi.pillButton(this, getString(R.string.my_location), iconRes = R.drawable.ic_location, compact = true) { useGps() },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (6 * dp).toInt() },
+        )
+        locRow.addView(
+            SahlUi.pillButton(this, getString(R.string.search_city), iconRes = R.drawable.ic_search, compact = true) { searchCity() },
+            LinearLayout.LayoutParams(0, -2, 1f),
+        )
         cityCard.addView(locRow)
-        cityCard.addView(Switch(this).apply {
-            text = getString(R.string.auto_location); textSize = 14f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.opt("auto_location"); setPadding(0, (6 * dp).toInt(), 0, 0)
-            setOnCheckedChangeListener { _, on ->
-                prefs.setOpt("auto_location", on)
-                AutoLocation.syncPassiveRegistration(this@MainActivity)
-                Scheduler.scheduleLocationCheck(this@MainActivity)
-                if (on) {
-                    if (!AutoLocation.hasPermission(this@MainActivity)) {
-                        requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 21)
-                    } else {
-                        AutoLocation.checkIfNeeded(this@MainActivity, force = true, onUpdated = { runOnUiThread { render() } })
-                    }
+        cityCard.addView(SahlUi.SahlToggleRow(this, getString(R.string.auto_location), prefs.opt("auto_location"), 14f) { on ->
+            prefs.setOpt("auto_location", on)
+            AutoLocation.syncPassiveRegistration(this@MainActivity)
+            Scheduler.scheduleLocationCheck(this@MainActivity)
+            if (on) {
+                if (!AutoLocation.hasPermission(this@MainActivity)) {
+                    requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 21)
+                } else {
+                    AutoLocation.checkIfNeeded(this@MainActivity, force = true, onUpdated = { runOnUiThread { render() } })
                 }
-                render()
             }
+            render()
         })
         if (prefs.opt("auto_location")) {
             when {
@@ -646,36 +817,53 @@ class MainActivity : Activity() {
                 })
             }
         }
-        cityCard.addView(Switch(this).apply {
-            text = getString(R.string.official_sync); textSize = 14f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.officialSync; setPadding(0, (6 * dp).toInt(), 0, 0)
-            setOnCheckedChangeListener { _, on -> prefs.officialSync = on; Official.syncIfNeeded(this@MainActivity, force = true) { runOnUiThread { refreshAll() } }; refreshAll() }
+        cityCard.addView(SahlUi.SahlToggleRow(this, getString(R.string.official_sync), prefs.officialSync, 14f) { on ->
+            prefs.officialSync = on
+            Official.syncIfNeeded(this@MainActivity, force = true) { runOnUiThread { refreshAll() } }
+            refreshAll()
         })
+        val isVerifiedSrc = prefs.isOfficial(d) || prefs.isOnlineTimetable(d)
         val srcText = when {
             prefs.isOfficial(d) -> getString(R.string.src_official)
             prefs.isOnlineTimetable(d) -> getString(R.string.src_online, if (ar) prefs.effectiveMethod().nameAr else prefs.effectiveMethod().name)
             prefs.officialSync && prefs.city.qch > 0 -> getString(R.string.src_pending)
             else -> getString(R.string.src_calc)
         }
-        cityCard.addView(text(srcText, 12f, c(R.color.sub)))
+        val srcRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (4 * dp).toInt(), 0, (2 * dp).toInt())
+        }
+        if (isVerifiedSrc) {
+            srcRow.addView(
+                SahlUi.iconView(this, R.drawable.ic_check, 15, c(R.color.emerald)).apply {
+                    layoutParams = LinearLayout.LayoutParams((15 * dp).toInt(), (15 * dp).toInt()).apply {
+                        marginEnd = (6 * dp).toInt()
+                    }
+                },
+            )
+        }
+        srcRow.addView(text(srcText, 12f, if (isVerifiedSrc) c(R.color.emerald) else c(R.color.sub)), LinearLayout.LayoutParams(0, -2, 1f))
+        cityCard.addView(srcRow)
         if (prefs.officialSync) {
-            cityCard.addView(Button(this).apply {
-                text = getString(R.string.fetch_official_now)
-                setOnClickListener {
-                    isEnabled = false
-                    Official.syncIfNeeded(this@MainActivity, force = true) { ok ->
-                        runOnUiThread {
-                            isEnabled = true
-                            Toast.makeText(
-                                this@MainActivity,
-                                getString(if (ok) R.string.official_fetched else R.string.official_fetch_fail),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                            refreshAll()
-                        }
+            lateinit var refreshBtn: LinearLayout
+            refreshBtn = SahlUi.pillButton(this, getString(R.string.fetch_official_now), iconRes = R.drawable.ic_refresh, compact = true) {
+                refreshBtn.isEnabled = false
+                refreshBtn.alpha = 0.55f
+                Official.syncIfNeeded(this@MainActivity, force = true) { ok ->
+                    runOnUiThread {
+                        refreshBtn.isEnabled = true
+                        refreshBtn.alpha = 1f
+                        Toast.makeText(
+                            this@MainActivity,
+                            getString(if (ok) R.string.official_fetched else R.string.official_fetch_fail),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        refreshAll()
                     }
                 }
-            })
+            }
+            cityCard.addView(refreshBtn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() })
         }
 
         // 3. Alerts & Smart Audio
@@ -692,33 +880,42 @@ class MainActivity : Activity() {
         val nm = getSystemService(NotificationManager::class.java)
         val notifOk = nm.areNotificationsEnabled()
         val exactOk = Scheduler.canExact(this)
-        val status = when {
-            !notifOk -> text(getString(R.string.need_notif), 14f, 0xFFC0392B.toInt(), true).apply { setOnClickListener { askNotif() } }
+        val status: View = when {
+            !notifOk -> text(getString(R.string.need_notif), 14f, 0xFFC0392B.toInt(), true).apply {
+                setPadding(0, (10 * dp).toInt(), 0, (6 * dp).toInt())
+                setOnClickListener { askNotif() }
+            }
             !exactOk -> text(getString(R.string.need_alarm), 14f, 0xFFC0392B.toInt(), true).apply {
-                setOnClickListener { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) } }
-            else -> text(getString(R.string.ready), 14f, c(R.color.emerald), true)
+                setPadding(0, (10 * dp).toInt(), 0, (6 * dp).toInt())
+                setOnClickListener { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) }
+            }
+            else -> SahlUi.statusPill(
+                this,
+                getString(R.string.ready),
+                bgColor = if (SahlUi.isNight(this)) 0x281E8A70 else 0x180B5D4B,
+                textColor = c(R.color.emerald),
+                iconRes = R.drawable.ic_check,
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                    topMargin = (10 * dp).toInt()
+                    bottomMargin = (6 * dp).toInt()
+                }
+            }
         }
-        status.setPadding(0, (10 * dp).toInt(), 0, (6 * dp).toInt())
         aCard.addView(status)
-        aCard.addView(Switch(this).apply {
-            text = getString(R.string.banner_switch); textSize = 15f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.showBanner; setPadding(0, (8 * dp).toInt(), 0, (4 * dp).toInt())
-            setOnCheckedChangeListener { _, on -> prefs.showBanner = on; Banner.update(this@MainActivity) }
+        aCard.addView(SahlUi.SahlToggleRow(this, getString(R.string.banner_switch), prefs.showBanner, 15f) { on ->
+            prefs.showBanner = on; Banner.update(this@MainActivity)
         })
         for ((k, l) in listOf(
             "sound_in_silent" to R.string.sound_in_silent,
             "fade_in" to R.string.fade_in,
             "stop_volume" to R.string.stop_volume,
             "stop_flip" to R.string.stop_flip,
-        )) aCard.addView(Switch(this).apply {
-            text = getString(l); textSize = 15f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.opt(k); setPadding(0, (6 * dp).toInt(), 0, (2 * dp).toInt())
-            setOnCheckedChangeListener { _, on -> prefs.setOpt(k, on) }
+        )) aCard.addView(SahlUi.SahlToggleRow(this, getString(l), prefs.opt(k), 15f) { on ->
+            prefs.setOpt(k, on)
         })
-        aCard.addView(Switch(this).apply {
-            text = getString(R.string.custom_vol); textSize = 15f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.opt("custom_vol"); setPadding(0, (6 * dp).toInt(), 0, (2 * dp).toInt())
-            setOnCheckedChangeListener { _, on -> prefs.setOpt("custom_vol", on); render() }
+        aCard.addView(SahlUi.SahlToggleRow(this, getString(R.string.custom_vol), prefs.opt("custom_vol"), 15f) { on ->
+            prefs.setOpt("custom_vol", on); render()
         })
         if (prefs.opt("custom_vol")) {
             val vols = (20..100 step 10).toList()
@@ -730,10 +927,8 @@ class MainActivity : Activity() {
             aCard.addView(row)
         }
         // Pre-adhan reminder
-        aCard.addView(Switch(this).apply {
-            text = getString(R.string.pre_adhan); textSize = 15f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.opt("pre_adhan"); setPadding(0, (8 * dp).toInt(), 0, (4 * dp).toInt())
-            setOnCheckedChangeListener { _, on -> prefs.setOpt("pre_adhan", on); refreshAll() }
+        aCard.addView(SahlUi.SahlToggleRow(this, getString(R.string.pre_adhan), prefs.opt("pre_adhan"), 15f) { on ->
+            prefs.setOpt("pre_adhan", on); refreshAll()
         })
         if (prefs.opt("pre_adhan")) {
             val mins = (5..60).toList()
@@ -743,7 +938,7 @@ class MainActivity : Activity() {
                 row.addView(CheckBox(this).apply {
                     text = Names.of(this@MainActivity, i) + " · " + getString(R.string.pre_adhan_before)
                     textSize = 14f; setTextColor(if (enabled) c(R.color.sub) else 0x805E6B66.toInt())
-                    font?.let { typeface = it }; isChecked = enabled
+                    SahlUi.applyFont(this); isChecked = enabled
                     setOnCheckedChangeListener { _, on -> prefs.setPreAdhanEnabled(i, on); refreshAll() }
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(spinner(mins.map { "$it" }, mins.indexOf(prefs.preAdhanMin(i)).coerceAtLeast(0)) {
@@ -754,10 +949,8 @@ class MainActivity : Activity() {
             soundPicker(aCard, R.string.sound_pre_adhan, Sounds.short, prefs.preAdhanSound, "custom_pre_adhan", 13) { prefs.preAdhanSound = it }
         }
         // Iqama
-        aCard.addView(Switch(this).apply {
-            text = getString(R.string.iqama); textSize = 15f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.opt("iqama"); setPadding(0, (8 * dp).toInt(), 0, (4 * dp).toInt())
-            setOnCheckedChangeListener { _, on -> prefs.setOpt("iqama", on); refreshAll() }
+        aCard.addView(SahlUi.SahlToggleRow(this, getString(R.string.iqama), prefs.opt("iqama"), 15f) { on ->
+            prefs.setOpt("iqama", on); refreshAll()
         })
         if (prefs.opt("iqama")) {
             val mins = (5..45).toList()
@@ -767,7 +960,7 @@ class MainActivity : Activity() {
                 row.addView(CheckBox(this).apply {
                     text = Names.of(this@MainActivity, i) + " · " + getString(R.string.iqama_after)
                     textSize = 14f; setTextColor(if (enabled) c(R.color.sub) else 0x805E6B66.toInt())
-                    font?.let { typeface = it }; isChecked = enabled
+                    SahlUi.applyFont(this); isChecked = enabled
                     setOnCheckedChangeListener { _, on -> prefs.setIqamaEnabled(i, on); refreshAll() }
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 row.addView(spinner(mins.map { "$it" }, mins.indexOf(prefs.iqamaMin(i)).coerceAtLeast(0)) {
@@ -780,26 +973,23 @@ class MainActivity : Activity() {
         soundPicker(aCard, R.string.sound_full, Sounds.full, prefs.fullSound, "custom_full", 10) { prefs.fullSound = it }
         soundPicker(aCard, R.string.sound_fajr, Sounds.fajr, prefs.fajrSound, "custom_fajr", 14) { prefs.fajrSound = it }
         soundPicker(aCard, R.string.sound_short, Sounds.short, prefs.shortSound, "custom_short", 11) { prefs.shortSound = it }
-        aCard.addView(Button(this).apply { text = getString(R.string.test_full); setOnClickListener { test(ALERT_FULL) } })
-        aCard.addView(Button(this).apply { text = getString(R.string.test_short); setOnClickListener { test(ALERT_SHORT) } })
-        if (prefs.opt("pre_adhan")) aCard.addView(Button(this).apply { text = getString(R.string.test_pre_adhan); setOnClickListener { test(ALERT_PRE_ADHAN) } })
-        if (prefs.opt("iqama")) aCard.addView(Button(this).apply { text = getString(R.string.test_iqama); setOnClickListener { test(ALERT_IQAMA) } })
+        val testLp = { LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() } }
+        aCard.addView(SahlUi.pillButton(this, getString(R.string.test_full), compact = true) { test(ALERT_FULL) }, testLp())
+        aCard.addView(SahlUi.pillButton(this, getString(R.string.test_short), compact = true) { test(ALERT_SHORT) }, testLp())
+        if (prefs.opt("pre_adhan")) aCard.addView(SahlUi.pillButton(this, getString(R.string.test_pre_adhan), compact = true) { test(ALERT_PRE_ADHAN) }, testLp())
+        if (prefs.opt("iqama")) aCard.addView(SahlUi.pillButton(this, getString(R.string.test_iqama), compact = true) { test(ALERT_IQAMA) }, testLp())
         aCard.addView(text(getString(R.string.battery_tip), 12f, c(R.color.sub)).apply {
-            setPadding(0, (6 * dp).toInt(), 0, 0)
+            setPadding(0, (10 * dp).toInt(), 0, 0)
             setOnClickListener { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
         })
 
         // 4. Mosque Quiet Mode (Auto-DND)
         val dndCard = card()
         dndCard.addView(text(getString(R.string.dnd_title), 14f, c(R.color.sub), true))
-        dndCard.addView(Switch(this).apply {
-            text = getString(R.string.dnd_enable); textSize = 15f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.opt("auto_dnd"); setPadding(0, (6 * dp).toInt(), 0, (4 * dp).toInt())
-            setOnCheckedChangeListener { _, on ->
-                prefs.setOpt("auto_dnd", on)
-                if (on && !PrayerQuietMode.hasAccess(this@MainActivity)) PrayerQuietMode.openSettings(this@MainActivity)
-                refreshAll()
-            }
+        dndCard.addView(SahlUi.SahlToggleRow(this, getString(R.string.dnd_enable), prefs.opt("auto_dnd"), 15f) { on ->
+            prefs.setOpt("auto_dnd", on)
+            if (on && !PrayerQuietMode.hasAccess(this@MainActivity)) PrayerQuietMode.openSettings(this@MainActivity)
+            refreshAll()
         })
         if (prefs.opt("auto_dnd")) {
             if (!PrayerQuietMode.hasAccess(this)) {
@@ -807,28 +997,26 @@ class MainActivity : Activity() {
                     setOnClickListener { PrayerQuietMode.openSettings(this@MainActivity) }
                 })
             } else {
-                dndCard.addView(Switch(this).apply {
-                    text = getString(R.string.dnd_at_iqama); textSize = 14f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-                    isChecked = prefs.dndStartAtIqama
-                    setOnCheckedChangeListener { _, on -> prefs.dndStartAtIqama = on; Scheduler.scheduleAll(this@MainActivity) }
+                dndCard.addView(SahlUi.SahlToggleRow(this, getString(R.string.dnd_at_iqama), prefs.dndStartAtIqama, 14f) { on ->
+                    prefs.dndStartAtIqama = on; Scheduler.scheduleAll(this@MainActivity)
                 })
                 val durs = listOf(10, 15, 20, 25, 30, 45)
                 val r1 = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 r1.addView(text(getString(R.string.dnd_duration), 14f, c(R.color.text)), LinearLayout.LayoutParams(0, -2, 1f))
-                r1.addView(spinner(durs.map { "$it min" }, durs.indexOf(prefs.dndDurationMin).coerceAtLeast(0)) {
+                r1.addView(spinner(durs.map { getString(R.string.minutes_short, it) }, durs.indexOf(prefs.dndDurationMin).coerceAtLeast(0)) {
                     prefs.dndDurationMin = durs[it]; Scheduler.scheduleAll(this@MainActivity)
                 })
                 dndCard.addView(r1)
                 val jDurs = listOf(30, 40, 45, 60)
                 val r2 = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
                 r2.addView(text(getString(R.string.dnd_jumuah_duration), 14f, c(R.color.text)), LinearLayout.LayoutParams(0, -2, 1f))
-                r2.addView(spinner(jDurs.map { "$it min" }, jDurs.indexOf(prefs.dndJumuahMin).coerceAtLeast(0)) {
+                r2.addView(spinner(jDurs.map { getString(R.string.minutes_short, it) }, jDurs.indexOf(prefs.dndJumuahMin).coerceAtLeast(0)) {
                     prefs.dndJumuahMin = jDurs[it]; Scheduler.scheduleAll(this@MainActivity)
                 })
                 dndCard.addView(r2)
                 for (i in 0..4) {
                     dndCard.addView(CheckBox(this).apply {
-                        text = Names.of(this@MainActivity, i); textSize = 14f; setTextColor(c(R.color.sub)); font?.let { typeface = it }
+                        text = Names.of(this@MainActivity, i); textSize = 14f; setTextColor(c(R.color.sub)); SahlUi.applyFont(this)
                         isChecked = prefs.dndEnabled(i)
                         setOnCheckedChangeListener { _, on -> prefs.setDndEnabled(i, on); Scheduler.scheduleAll(this@MainActivity) }
                     })
@@ -842,7 +1030,7 @@ class MainActivity : Activity() {
         val imsakOpts = listOf(5, 10, 15, 20, 30)
         val imRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         imRow.addView(text(getString(R.string.imsak_before_fajr), 14f, c(R.color.text)), LinearLayout.LayoutParams(0, -2, 1f))
-        imRow.addView(spinner(imsakOpts.map { "$it min" }, imsakOpts.indexOf(prefs.imsakMin).coerceAtLeast(0)) {
+        imRow.addView(spinner(imsakOpts.map { getString(R.string.minutes_short, it) }, imsakOpts.indexOf(prefs.imsakMin).coerceAtLeast(0)) {
             prefs.imsakMin = imsakOpts[it]; Scheduler.scheduleAll(this)
         })
         remCard.addView(imRow)
@@ -853,41 +1041,31 @@ class MainActivity : Activity() {
             "adhkar_evening" to R.string.o_adhkar_evening,
             "fast_mon_thu" to R.string.o_fast_mon_thu,
             "fast_white_days" to R.string.o_fast_white_days,
-        )) remCard.addView(Switch(this).apply {
-            text = getString(l); textSize = 14f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.opt(k); setPadding(0, (6 * dp).toInt(), 0, (2 * dp).toInt())
-            setOnCheckedChangeListener { _, on -> prefs.setOpt(k, on); Scheduler.scheduleAll(this@MainActivity) }
+        )) remCard.addView(SahlUi.SahlToggleRow(this, getString(l), prefs.opt(k), 14f) { on ->
+            prefs.setOpt(k, on); Scheduler.scheduleAll(this@MainActivity)
         })
 
         // 6. Widget and banner options
         val oCard = card()
         oCard.addView(text(getString(R.string.widget_options), 14f, c(R.color.sub), true))
-        fun optSwitch(key: String, label: Int) = oCard.addView(Switch(this).apply {
-            text = getString(label); textSize = 15f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.opt(key); setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
-            setOnCheckedChangeListener { _, on -> prefs.setOpt(key, on); Scheduler.scheduleAll(this@MainActivity); Widgets.updateAll(this@MainActivity) }
+        fun optToggle(key: String, label: Int) = oCard.addView(SahlUi.SahlToggleRow(this, getString(label), prefs.opt(key), 15f) { on ->
+            prefs.setOpt(key, on); Scheduler.scheduleAll(this@MainActivity); Widgets.updateAll(this@MainActivity)
         })
-        oCard.addView(Switch(this).apply {
-            text = getString(R.string.h24); textSize = 15f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.h24; setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
-            setOnCheckedChangeListener { _, on -> prefs.h24 = on; refreshAll() }
+        oCard.addView(SahlUi.SahlToggleRow(this, getString(R.string.h24), prefs.h24, 15f) { on ->
+            prefs.h24 = on; refreshAll()
         })
-        Options.widget.forEach { (k, l) -> optSwitch(k, l) }
+        Options.widget.forEach { (k, l) -> optToggle(k, l) }
         oCard.addView(text(getString(R.string.banner_options), 14f, c(R.color.sub), true).apply { setPadding(0, (12 * dp).toInt(), 0, 0) })
-        Options.banner.forEach { (k, l) -> optSwitch(k, l) }
+        Options.banner.forEach { (k, l) -> optToggle(k, l) }
 
         // 7. Calculation & Hijri Offset
         val sCard = card()
         sCard.addView(text(getString(R.string.settings), 14f, goldHdr, true))
-        sCard.addView(Switch(this).apply {
-            text = getString(R.string.auto_method); textSize = 14f; setTextColor(c(R.color.text)); font?.let { typeface = it }
-            isChecked = prefs.opt("auto_method"); setPadding(0, (6 * dp).toInt(), 0, (4 * dp).toInt())
-            setOnCheckedChangeListener { _, on ->
-                prefs.setOpt("auto_method", on)
-                prefs.clearOnlineCache()
-                Official.syncIfNeeded(this@MainActivity, force = true) { runOnUiThread { refreshAll() } }
-                refreshAll()
-            }
+        sCard.addView(SahlUi.SahlToggleRow(this, getString(R.string.auto_method), prefs.opt("auto_method"), 14f) { on ->
+            prefs.setOpt("auto_method", on)
+            prefs.clearOnlineCache()
+            Official.syncIfNeeded(this@MainActivity, force = true) { runOnUiThread { refreshAll() } }
+            refreshAll()
         })
         val effIdx = prefs.effectiveMethodIndex()
         if (prefs.opt("auto_method")) {
@@ -929,7 +1107,10 @@ class MainActivity : Activity() {
         val vCard = card()
         vCard.addView(text(getString(R.string.version, BuildConfig.VERSION_NAME), 14f, c(R.color.sub), true))
         updateMsg?.let { vCard.addView(text(it, 13f, c(R.color.text))) }
-        vCard.addView(Button(this).apply { text = getString(R.string.check_updates); setOnClickListener { checkUpdates(true) } })
+        vCard.addView(
+            SahlUi.pillButton(this, getString(R.string.check_updates), compact = true) { checkUpdates(true) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() },
+        )
         val uCard = card()
         uCard.addView(text(if (ar) "اتحاد سهل" else "Sahl Union", 13f, goldHdr, true))
         uCard.addView(SahlUnionApps.strip(this, c(R.color.sub)))

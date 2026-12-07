@@ -53,7 +53,6 @@ class RuqyahActivity : Activity() {
     }
 
     private val dp get() = resources.displayMetrics.density
-    private val font by lazy { try { resources.getFont(R.font.thmanyah) } catch (e: Exception) { null } }
 
     /** One card: section title, text, info line, is Quran, times to repeat */
     private data class Item(val section: String, val text: String, val meta: String, val quran: Boolean, val times: Int)
@@ -65,11 +64,13 @@ class RuqyahActivity : Activity() {
     private lateinit var cardSection: TextView
     private lateinit var progress: TextView
     private lateinit var bar: android.widget.ProgressBar
-    private lateinit var counter: Button
+    private lateinit var counter: LinearLayout
     private lateinit var cardScroll: ScrollView
+    private var backCallback: android.window.OnBackInvokedCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SahlUi.applySystemBarAppearance(this)
         loadItems()
         val basePad = (16 * dp).toInt()
         val root = LinearLayout(this).apply {
@@ -90,11 +91,22 @@ class RuqyahActivity : Activity() {
         }
         setContentView(root)
 
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            val cb = android.window.OnBackInvokedCallback { finish() }
+            backCallback = cb
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                cb,
+            )
+        }
+
         root.addView(label(getString(R.string.ruqyah), 24f, getColor(R.color.emerald), true).apply { gravity = Gravity.CENTER })
-        root.addView(Button(this).apply {
-            text = getString(R.string.ruqyah_listen)
-            setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(VIDEO))) }
-        })
+        root.addView(
+            SahlUi.pillButton(this, getString(R.string.ruqyah_listen), iconRes = R.drawable.ic_play) {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(VIDEO)))
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt(); bottomMargin = (6 * dp).toInt() },
+        )
         progress = label("", 14f, getColor(R.color.sub), true).apply { gravity = Gravity.CENTER }
         root.addView(progress)
         bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -111,7 +123,12 @@ class RuqyahActivity : Activity() {
             }
         }
         cardSection = label("", 15f, getColor(R.color.gold), true)
-        cardText = TextView(this).apply { textSize = 22f; setTextColor(getColor(R.color.text)); setLineSpacing(0f, 1.6f) }
+        cardText = TextView(this).apply {
+            textSize = 22f
+            setTextColor(getColor(R.color.text))
+            SahlUi.applyFont(this)
+            setLineSpacing(0f, 1.6f)
+        }
         cardMeta = label("", 13f, getColor(R.color.sub), false).apply { setPadding(0, (10 * dp).toInt(), 0, 0) }
         cardScroll = ScrollView(this).apply {
             addView(LinearLayout(this@RuqyahActivity).apply {
@@ -120,15 +137,15 @@ class RuqyahActivity : Activity() {
         }
         card.addView(cardSection)
         card.addView(cardScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        counter = Button(this).apply { setOnClickListener { count() } }
-        card.addView(counter)
+        counter = SahlUi.pillButton(this, "", primary = true) { count() }
+        card.addView(counter, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() })
         root.addView(card, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = (10 * dp).toInt() })
 
         // Swipe between cards
         val swipe = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
             override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, vx: Float, vy: Float): Boolean {
                 if (kotlin.math.abs(vx) < kotlin.math.abs(vy) * 1.5f) return false
-                go(if (vx > 0) 1 else -1)   // Arabic reading: swipe right → next
+                go(if (vx > 0) 1 else -1)   // Arabic reading: swipe right -> next
                 return true
             }
         })
@@ -136,12 +153,49 @@ class RuqyahActivity : Activity() {
 
         // Previous / next
         val nav = LinearLayout(this).apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() } }
-        nav.addView(Button(this).apply { text = getString(R.string.prev_card); setOnClickListener { go(-1) } }, LinearLayout.LayoutParams(0, -2, 1f))
-        nav.addView(Button(this).apply { text = getString(R.string.next_card); setOnClickListener { go(1) } }, LinearLayout.LayoutParams(0, -2, 1f))
+        nav.addView(
+            SahlUi.pillButton(this, getString(R.string.prev_card), iconRes = R.drawable.ic_arrow_back) { go(-1) },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (6 * dp).toInt() },
+        )
+        nav.addView(
+            SahlUi.pillButton(this, getString(R.string.next_card), iconRes = R.drawable.ic_arrow_forward, iconAfter = true) { go(1) },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (6 * dp).toInt() },
+        )
         root.addView(nav)
 
-        pos = getSharedPreferences("sahl", MODE_PRIVATE).getInt("ruqyahPos", 0).coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        val maxIdx = (items.size - 1).coerceAtLeast(0)
+        pos = (savedInstanceState?.getInt("pos") ?: getSharedPreferences("sahl", MODE_PRIVATE).getInt("ruqyahPos", 0)).coerceIn(0, maxIdx)
         show()
+        if (savedInstanceState != null) {
+            val savedLeft = savedInstanceState.getInt("left", -1)
+            if (savedLeft > 0) {
+                left = savedLeft
+                updateCounter()
+            }
+            val savedScroll = savedInstanceState.getInt("scrollY", 0)
+            if (savedScroll > 0) cardScroll.post { cardScroll.scrollTo(0, savedScroll) }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("pos", pos)
+        outState.putInt("left", left)
+        outState.putInt("scrollY", cardScroll.scrollY)
+    }
+
+    override fun onDestroy() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            backCallback = null
+        }
+        super.onDestroy()
+    }
+
+    @Deprecated("Back navigation")
+    override fun onBackPressed() {
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
     }
 
     private fun loadItems() {
@@ -190,15 +244,15 @@ class RuqyahActivity : Activity() {
     }
 
     private fun updateCounter() {
-        counter.text = if (left > 1) getString(R.string.remaining_times, left) else getString(R.string.done_next)
+        SahlUi.setPillButtonText(
+            counter,
+            if (left > 1) getString(R.string.remaining_times, left) else getString(R.string.done_next),
+        )
     }
 
     private fun arabicDigits(n: Int) = n.toString().map { "٠١٢٣٤٥٦٧٨٩"[it - '0'] }.joinToString("")
 
-    private fun label(s: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
-        text = s; textSize = size; setTextColor(color)
-        typeface = Typeface.create(font ?: Typeface.DEFAULT, if (bold) Typeface.BOLD else Typeface.NORMAL)
-    }
+    private fun label(s: String, size: Float, color: Int, bold: Boolean) = SahlUi.text(this, s, size, color, bold)
 }
 
 /** Opens Sahl Qibla if installed, otherwise its download page. */

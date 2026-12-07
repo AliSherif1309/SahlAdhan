@@ -54,22 +54,64 @@ object SahlCore {
         }
 }
 
-/** Plain crash-report screen (no app UI code, so it cannot crash itself). */
+/** Crash-report screen styled with SahlUi and edge-to-edge insets. */
 class SahlCrashActivity : Activity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.localized())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val log = intent.getStringExtra("log") ?: "No report"
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(40, 80, 40, 40) }
-        box.addView(TextView(this).apply { text = "Sahl crash report"; textSize = 22f })
-        box.addView(Button(this).apply {
-            text = "Copy report"
-            setOnClickListener {
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("crash", log))
-                Toast.makeText(this@SahlCrashActivity, "Copied", Toast.LENGTH_SHORT).show()
+        SahlUi.applySystemBarAppearance(this)
+        val log = intent.getStringExtra("log") ?: getString(R.string.crash_no_report)
+        val pad = SahlUi.dp(this, 16f)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.bg))
+            setPadding(pad, pad, pad, pad)
+            setOnApplyWindowInsetsListener { v, insets ->
+                val (l, t, r, b) = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    val ins = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout(),
+                    )
+                    intArrayOf(ins.left, ins.top, ins.right, ins.bottom)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intArrayOf(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+                }
+                v.setPadding(pad + l, pad + t, pad + r, pad + b)
+                insets
             }
-        })
-        box.addView(ScrollView(this).apply { addView(TextView(this@SahlCrashActivity).apply { text = log; textSize = 11f; setTextIsSelectable(true) }) },
-            LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        box.addView(
+            SahlUi.text(this, getString(R.string.crash_title), 22f, getColor(R.color.emerald), true).apply {
+                setPadding(0, 0, 0, SahlUi.dp(this@SahlCrashActivity, 12f))
+            },
+        )
+        box.addView(
+            SahlUi.pillButton(this, getString(R.string.crash_copy), primary = true) {
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("crash", log))
+                Toast.makeText(this@SahlCrashActivity, getString(R.string.crash_copied), Toast.LENGTH_SHORT).show()
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = SahlUi.dp(this@SahlCrashActivity, 12f) },
+        )
+        val card = ScrollView(this).apply {
+            setPadding(pad, pad, pad, pad)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(getColor(R.color.card))
+                cornerRadius = SahlUi.dpf(this@SahlCrashActivity, 18f)
+            }
+            addView(
+                TextView(this@SahlCrashActivity).apply {
+                    text = log
+                    textSize = 11.5f
+                    setTextColor(getColor(R.color.text))
+                    SahlUi.applyFont(this)
+                    setTextIsSelectable(true)
+                },
+            )
+        }
+        box.addView(card, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(box)
     }
 }

@@ -4,5 +4,12 @@
         <item name="android:colorAccent">@color/gold</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/emerald_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="SahlDatePickerTheme" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:colorPrimary">@color/emerald</item>
+        <item name="android:colorAccent">@color/emerald</item>
+        <item name="android:windowBackground">@color/card</item>
     </style>
 </resources>
