@@ -9,6 +9,10 @@ import android.content.Intent
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action == AdhanService.ACTION_STOP) {
+            AdhanService.stopNow(ctx)
+            return
+        }
         if (intent.action == Scheduler.ACTION_DND_START) {
             val dur = intent.getIntExtra(Scheduler.EXTRA_DND_MIN, Prefs(ctx).dndDurationMin)
             PrayerQuietMode.enterQuiet(ctx, dur)
@@ -168,11 +172,12 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 }
 
-/** Reboot, clock change, time-zone change, app update → rebuild schedule and widgets */
+/** Reboot, clock change, time-zone change, exact-alarm grant, app update → rebuild schedule and widgets */
 class SystemReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         Scheduler.scheduleAll(ctx)
         Widgets.updateAll(ctx)
+        if (intent.action == android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) return
         Official.syncIfNeeded(ctx)
         AutoLocation.syncPassiveRegistration(ctx)
         val pending = goAsync()

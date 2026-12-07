@@ -290,6 +290,7 @@ class AdhanService : Service(), SensorEventListener {
 
     companion object {
         const val ACTION_STOP = "com.sahl.adhan.STOP"
+        private const val NOTIF_ID = 77
         private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
         private const val ACTION_STREAM_MUTE_CHANGED = "android.media.STREAM_MUTE_CHANGED_ACTION"
         private const val EXTRA_VOLUME_STREAM_TYPE = "android.media.EXTRA_VOLUME_STREAM_TYPE"
@@ -307,6 +308,12 @@ class AdhanService : Service(), SensorEventListener {
             return true
         }
 
+        fun stopNow(ctx: Context) {
+            active?.stopSelf()
+            try { ctx.stopService(Intent(ctx, AdhanService::class.java)) } catch (_: Exception) {}
+            try { ctx.getSystemService(android.app.NotificationManager::class.java)?.cancel(NOTIF_ID) } catch (_: Exception) {}
+        }
+
         fun start(ctx: Context, prayer: Int, sound: String? = null): Boolean = try {
             ctx.startForegroundService(Intent(ctx, AdhanService::class.java)
                 .putExtra(Scheduler.EXTRA_PRAYER, prayer).putExtra("sound", sound))
@@ -316,13 +323,67 @@ class AdhanService : Service(), SensorEventListener {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun startPlayback(
+        soundKey: String,
+        prayer: Int,
+        attr: AudioAttributes,
+        useFade: Boolean,
+        allowFallback: Boolean,
+    ): Boolean {
+        player?.let { try { it.release() } catch (_: Exception) {} }
+        player = null
+        return try {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(attr)
+                setDataSource(this@AdhanService, Sounds.uri(this@AdhanService, soundKey))
+                setOnCompletionListener { stopSelf() }
+                setOnErrorListener { _, _, _ ->
+                    handlePlaybackFailure(soundKey, prayer, attr, useFade, allowFallback)
+                    true
+                }
+                prepare()
+                if (useFade) setVolume(0.05f, 0.05f)
+                start()
+            }
+            player = mp
+            true
+        } catch (_: Exception) {
+            handlePlaybackFailure(soundKey, prayer, attr, useFade, allowFallback)
+        }
+    }
+
+    private fun handlePlaybackFailure(
+        failedKey: String,
+        prayer: Int,
+        attr: AudioAttributes,
+        useFade: Boolean,
+        allowFallback: Boolean,
+    ): Boolean {
+        player?.let { try { it.release() } catch (_: Exception) {} }
+        player = null
+        if (allowFallback && failedKey != "adhan_beautiful") {
+            if (startPlayback("adhan_beautiful", prayer, attr, useFade, allowFallback = false)) {
+                return true
+            }
+        }
+        // Final fallback: post short alert notification so prayer is never missed silently, then stop FGS.
+        try {
+            AlarmReceiver.shortAlert(this, prayer, "chime_soft")
+        } catch (_: Exception) {}
+        stopSelf()
+        return false
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
         Scheduler.ensureChannels(this)
         val prayer = intent?.getIntExtra(Scheduler.EXTRA_PRAYER, -1) ?: -1
         val c = localized()
-        val stop = PendingIntent.getService(this, 9, Intent(this, AdhanService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getBroadcast(
+            this, 9,
+            Intent(this, AlarmReceiver::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val postSalah = PendingIntent.getActivity(
             this, 12,
@@ -338,8 +399,8 @@ class AdhanService : Service(), SensorEventListener {
             .addAction(Notification.Action.Builder(null, c.getString(R.string.stop_adhan), stop).build())
             .addAction(Notification.Action.Builder(null, c.getString(R.string.post_salah_adhkar), postSalah).build())
             .build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(77, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        else startForeground(77, n)
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        else startForeground(NOTIF_ID, n)
 
         if (AlarmReceiver.isMutedByRinger(this)) {
             AlarmReceiver.silentNotify(this, prayer)
@@ -365,11 +426,17 @@ class AdhanService : Service(), SensorEventListener {
         val attr = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
 
-        // Request transient audio focus so music/podcasts/YouTube pause during Adhan and resume afterward
+        // Request transient audio focus; stop Adhan cleanly on incoming calls / permanent or transient focus loss
         focusRequest?.let { try { am.abandonAudioFocusRequest(it) } catch (_: Exception) {} }
         focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(attr)
-            .setOnAudioFocusChangeListener {}
+            .setOnAudioFocusChangeListener({ focusChange ->
+                if (focusChange == AudioManager.AUDIOFOCUS_LOSS ||
+                    focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                ) {
+                    stopSelf()
+                }
+            }, handler)
             .build().also {
                 try { am.requestAudioFocus(it) } catch (_: Exception) {}
             }
@@ -386,18 +453,8 @@ class AdhanService : Service(), SensorEventListener {
 
         fadeRunnable?.let { handler.removeCallbacks(it) }; fadeRunnable = null
         val useFade = prefs.opt("fade_in")
-        player?.release()
-        player = try {
-            MediaPlayer().apply {
-                setAudioAttributes(attr)
-                setDataSource(this@AdhanService, Sounds.uri(this@AdhanService, intent?.getStringExtra("sound") ?: prefs.fullSound))
-                setOnCompletionListener { stopSelf() }
-                prepare()
-                if (useFade) setVolume(0.05f, 0.05f)
-                start()
-            }
-        } catch (e: Exception) { stopSelf(); null }
-        if (player != null) {
+        val soundKey = intent?.getStringExtra("sound") ?: prefs.fullSound
+        if (startPlayback(soundKey, prayer, attr, useFade, allowFallback = true)) {
             if (useFade) {
                 var step = 0
                 val steps = 40
@@ -420,11 +477,15 @@ class AdhanService : Service(), SensorEventListener {
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() {
+    private fun releaseResources() {
         stopping = true
         fadeRunnable?.let { handler.removeCallbacks(it) }; fadeRunnable = null
         if (active === this) active = null
-        player?.release(); player = null
+        player?.let {
+            try { if (it.isPlaying) it.stop() } catch (_: Exception) {}
+            try { it.release() } catch (_: Exception) {}
+        }
+        player = null
         stopListeners()
         restoreBumpedMusicIfNeeded()
         if (savedAlarmVol >= 0) {
@@ -439,6 +500,15 @@ class AdhanService : Service(), SensorEventListener {
         focusRequest = null
         wakeLock?.let { if (it.isHeld) try { it.release() } catch (_: Exception) {} }; wakeLock = null
         stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        releaseResources()
+        stopSelf(startId)
+    }
+
+    override fun onDestroy() {
+        releaseResources()
         super.onDestroy()
     }
 }
