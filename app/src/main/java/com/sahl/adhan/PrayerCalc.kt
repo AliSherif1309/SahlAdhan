@@ -202,11 +202,11 @@ object PrayerCalc {
         var fajrT = fajr
         val rawNight = 24.0 - (maghrib - sunrise)
         val night = if (rawNight.isFinite() && rawNight > 0.0) rawNight else 24.0 / 7.0
-        if (!fajrT.isFinite()) {
+        if (!fajrT.isFinite() || fajrT >= sunrise) {
             val share = if (m.fajr > 0.0) m.fajr / 60.0 else (1.0 / 7.0)
             fajrT = sunrise - share * night
         }
-        if (!isha.isFinite()) {
+        if (!isha.isFinite() || isha <= maghrib) {
             val share = if (m.isha > 0.0) m.isha / 60.0 else (1.0 / 7.0)
             isha = maghrib + share * night
         }
