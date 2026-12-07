@@ -143,10 +143,10 @@ object AdhkarTab {
         }
         val dhikrTxt = txt("", 21f, c(R.color.text)).apply { setLineSpacing(0f, 1.55f) }
         val metaTxt = txt("", 12f, c(R.color.sub)).apply { setPadding(0, (10 * dp).toInt(), 0, (10 * dp).toInt()) }
-        val countBtn = Button(act)
+        val countBtn = SahlUi.pillButton(act, "", primary = true)
         readerCard.addView(dhikrTxt)
         readerCard.addView(metaTxt)
-        readerCard.addView(countBtn)
+        readerCard.addView(countBtn, LinearLayout.LayoutParams(-1, -2))
 
         fun showCard() {
             val item = list[pos]
@@ -155,7 +155,10 @@ object AdhkarTab {
             metaTxt.text = item.source
             progressTxt.text = "${pos + 1} / ${list.size}"
             bar.progress = pos + 1
-            countBtn.text = if (left > 1) act.getString(R.string.remaining_times, left) else act.getString(R.string.done_next)
+            SahlUi.setPillButtonText(
+                countBtn,
+                if (left > 1) act.getString(R.string.remaining_times, left) else act.getString(R.string.done_next),
+            )
             p.edit().putInt(posKey, pos).apply()
         }
 
@@ -168,7 +171,10 @@ object AdhkarTab {
             if (left > 1) {
                 left--
                 vibrateTick(act)
-                countBtn.text = if (left > 1) act.getString(R.string.remaining_times, left) else act.getString(R.string.done_next)
+                SahlUi.setPillButtonText(
+                    countBtn,
+                    if (left > 1) act.getString(R.string.remaining_times, left) else act.getString(R.string.done_next),
+                )
             } else {
                 vibrateMilestone(act)
                 go(1)
@@ -186,10 +192,16 @@ object AdhkarTab {
 
         val nav = LinearLayout(act).apply {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() }
         }
-        nav.addView(Button(act).apply { text = act.getString(R.string.prev_card); setOnClickListener { go(-1) } }, LinearLayout.LayoutParams(0, -2, 1f))
-        nav.addView(Button(act).apply { text = act.getString(R.string.next_card); setOnClickListener { go(1) } }, LinearLayout.LayoutParams(0, -2, 1f))
+        nav.addView(
+            SahlUi.pillButton(act, act.getString(R.string.prev_card), iconRes = R.drawable.ic_arrow_back) { go(-1) },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (6 * dp).toInt() },
+        )
+        nav.addView(
+            SahlUi.pillButton(act, act.getString(R.string.next_card), iconRes = R.drawable.ic_arrow_forward, iconAfter = true) { go(1) },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (6 * dp).toInt() },
+        )
         body.addView(nav)
 
         showCard()
@@ -280,10 +292,12 @@ object AdhkarTab {
         card.addView(phraseTxt)
         card.addView(tapCircle)
         card.addView(totalTxt)
-        card.addView(Button(act).apply {
-            text = act.getString(R.string.tasbih_reset)
-            setOnClickListener { count = 0; total = 0; refreshTasbih() }
-        })
+        card.addView(
+            SahlUi.pillButton(act, act.getString(R.string.tasbih_reset), primary = false) {
+                count = 0; total = 0; refreshTasbih()
+            },
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = (10 * dp).toInt() },
+        )
 
         tapCircle.setOnClickListener {
             count++

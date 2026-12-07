@@ -356,7 +356,7 @@ object AutoLocation {
                 if (!forceSave && distKm < MIN_CITY_CHECK_KM && oldTz == newTz) return@Thread
 
                 val geo = reverseGeocode(app, loc.latitude, loc.longitude)
-                val newName = "📍 ${geo.label}"
+                val newName = geo.label
                 if (!forceSave && distKm < MIN_SILENT_UPDATE_KM && oldTz == newTz) {
                     val accurateForCity = !loc.hasAccuracy() || loc.accuracy <= CITY_CHECK_ACC_M
                     if (!accurateForCity || newName == cur.en) return@Thread

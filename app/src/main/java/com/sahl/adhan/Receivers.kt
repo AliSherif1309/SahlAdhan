@@ -172,7 +172,7 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 }
 
-/** Reboot, clock change, time-zone change, exact-alarm grant, app update → rebuild schedule and widgets */
+/** Reboot, clock change, time-zone change, exact-alarm grant, app update -> rebuild schedule and widgets */
 class SystemReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         Scheduler.scheduleAll(ctx)
@@ -200,8 +200,9 @@ class LocationReceiver : BroadcastReceiver() {
             val pending = goAsync()
             AutoLocation.refreshManual(app) { label ->
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
-                    val msg = if (label != null) "📍 $label" else app.localized().getString(R.string.no_location)
-                    android.widget.Toast.makeText(app.localized(), msg, android.widget.Toast.LENGTH_SHORT).show()
+                    val lCtx = app.localized()
+                    val msg = if (label != null) lCtx.getString(R.string.loc_updated_title, label) else lCtx.getString(R.string.no_location)
+                    android.widget.Toast.makeText(lCtx, msg, android.widget.Toast.LENGTH_SHORT).show()
                 }
                 pending.finish()
             }

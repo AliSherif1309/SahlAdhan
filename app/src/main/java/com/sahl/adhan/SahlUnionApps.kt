@@ -22,7 +22,7 @@ import java.net.URL
 /**
  * Shows all Sahl Union apps inside Settings:
  *  - Installed apps show their real icon and open on tap.
- *  - Uninstalled apps show a Sahl emerald & gold install badge (⬇) and directly download the latest APK.
+ *  - Uninstalled apps show a Sahl emerald & gold install badge and directly download the latest APK.
  */
 object SahlUnionApps {
     private data class UnionApp(
@@ -96,12 +96,10 @@ object SahlUnionApps {
                         cornerRadius = px(12).toFloat()
                         setStroke(px(1), 0xFFD4AF37.toInt())
                     }
-                    addView(TextView(c).apply {
-                        text = "⬇"
-                        textSize = 17f
-                        setTextColor(0xFFF5C84C.toInt())
-                        gravity = Gravity.CENTER
-                    }, FrameLayout.LayoutParams(-1, -1))
+                    addView(
+                        SahlUi.iconView(c, R.drawable.ic_download, 22, 0xFFF5C84C.toInt()),
+                        FrameLayout.LayoutParams(px(22), px(22), Gravity.CENTER),
+                    )
                 }
                 item.addView(badge, LinearLayout.LayoutParams(px(44), px(44)))
             }
@@ -115,6 +113,7 @@ object SahlUnionApps {
                 text = label
                 textSize = 11f
                 setTextColor(if (info != null) textColor else Color.argb(190, Color.red(textColor), Color.green(textColor), Color.blue(textColor)))
+                SahlUi.applyFont(this)
                 maxLines = 1
                 gravity = Gravity.CENTER
                 setPadding(0, px(4), 0, 0)

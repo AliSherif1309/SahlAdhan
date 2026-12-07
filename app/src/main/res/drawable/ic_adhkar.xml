@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Tasbih prayer beads loop with tassel -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M12,4a6.5,6.5 0,1 0,0 13a6.5,6.5 0,1 0,0 -13z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,16.5a1.5,1.5 0,1 0,0 3a1.5,1.5 0,1 0,0 -3z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M12,19.5L12,22M10.5,21.5L12,19.5L13.5,21.5" />
+</vector>
