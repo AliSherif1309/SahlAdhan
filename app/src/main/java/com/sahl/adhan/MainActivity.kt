@@ -57,7 +57,7 @@ class MainActivity : Activity() {
     private var pendingScrollY = 0
     private val font get() = SahlUi.font(this)
 
-    private var backCallback: android.window.OnBackInvokedCallback? = null
+    private var backCallback: Any? = null
     private var backRegistered = false
 
     private data class HeroScheduleCache(
@@ -81,7 +81,10 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun attachBaseContext(newBase: Context) { super.attachBaseContext(newBase.localized()) }
+    override fun attachBaseContext(newBase: Context) {
+        runCatching { SahlCore.catchCrashes(newBase) }
+        super.attachBaseContext(runCatching { newBase.localized() }.getOrDefault(newBase))
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
@@ -280,7 +283,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         SahlCore.catchCrashes(this)
         super.onCreate(savedInstanceState)
-        SahlUi.applySystemBarAppearance(this)
         prefs = Prefs(this)
         calMonth = YearMonth.now(prefs.zone)
         Scheduler.ensureChannels(this)
@@ -327,6 +329,8 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(navBar, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
+        SahlUi.applySystemBarAppearance(this)
+        root.post { SahlUi.applySystemBarAppearance(this) }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -334,13 +338,14 @@ class MainActivity : Activity() {
         outState.putInt(STATE_TAB, currentTab)
         outState.putString(STATE_ADHKAR_CAT, adhkarCat)
         viewDate?.let { outState.putString(STATE_VIEW_DATE, it.toString()) }
-        outState.putString(STATE_CAL_MONTH, calMonth.toString())
-        outState.putInt(STATE_SCROLL_Y, scroll.scrollY)
+        if (::calMonth.isInitialized) outState.putString(STATE_CAL_MONTH, calMonth.toString())
+        if (::scroll.isInitialized) outState.putInt(STATE_SCROLL_Y, scroll.scrollY)
     }
 
     override fun onDestroy() {
-        if (Build.VERSION.SDK_INT >= 33 && backRegistered) {
-            backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+        if (backRegistered) {
+            SahlUi.unregisterBackCallback(this, backCallback)
+            backCallback = null
             backRegistered = false
         }
         super.onDestroy()
@@ -367,14 +372,11 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT < 33) return
         val want = shouldInterceptBack()
         if (want && !backRegistered) {
-            val cb = backCallback ?: android.window.OnBackInvokedCallback { handleBackAction() }.also { backCallback = it }
-            onBackInvokedDispatcher.registerOnBackInvokedCallback(
-                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                cb,
-            )
-            backRegistered = true
+            backCallback = SahlUi.registerBackCallback(this) { handleBackAction() }
+            backRegistered = backCallback != null
         } else if (!want && backRegistered) {
-            backCallback?.let { onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it) }
+            SahlUi.unregisterBackCallback(this, backCallback)
+            backCallback = null
             backRegistered = false
         }
     }

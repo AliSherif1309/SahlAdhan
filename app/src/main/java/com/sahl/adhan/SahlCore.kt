@@ -54,64 +54,95 @@ object SahlCore {
         }
 }
 
-/** Crash-report screen styled with SahlUi and edge-to-edge insets. */
+/**
+ * Bare-bones crash-report screen: ZERO dependency on SahlUi, custom themes, R.font.thmanyah,
+ * Prefs/localized(), or WindowInsetsController so it ALWAYS opens and displays the stack trace
+ * even if the main app's theme, resources, or UI helpers break.
+ */
 class SahlCrashActivity : Activity() {
-    override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(newBase.localized())
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        SahlUi.applySystemBarAppearance(this)
-        val log = intent.getStringExtra("log") ?: getString(R.string.crash_no_report)
-        val pad = SahlUi.dp(this, 16f)
+        val noReport = runCatching { getString(R.string.crash_no_report) }.getOrDefault("No report")
+        val log = runCatching { intent?.getStringExtra("log") }.getOrNull() ?: noReport
+        val titleText = runCatching { getString(R.string.crash_title) }.getOrDefault("Sahl crash report")
+        val copyLabel = runCatching { getString(R.string.crash_copy) }.getOrDefault("Copy report")
+        val copiedMsg = runCatching { getString(R.string.crash_copied) }.getOrDefault("Copied")
+
+        val density = runCatching { resources.displayMetrics.density }.getOrDefault(2f)
+        val pad = (16f * density).toInt().coerceAtLeast(16)
+        val bgColor = runCatching { getColor(R.color.bg) }.getOrDefault(0xFFF7F5EE.toInt())
+        val cardColor = runCatching { getColor(R.color.card) }.getOrDefault(0xFFFFFFFF.toInt())
+        val titleColor = runCatching { getColor(R.color.emerald) }.getOrDefault(0xFF0B5D4B.toInt())
+        val bodyColor = runCatching { getColor(R.color.text) }.getOrDefault(0xFF1B2A26.toInt())
+
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.bg))
+            runCatching { setBackgroundColor(bgColor) }
             setPadding(pad, pad, pad, pad)
-            setOnApplyWindowInsetsListener { v, insets ->
-                val (l, t, r, b) = if (android.os.Build.VERSION.SDK_INT >= 30) {
-                    val ins = insets.getInsets(
-                        android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout(),
-                    )
-                    intArrayOf(ins.left, ins.top, ins.right, ins.bottom)
-                } else {
-                    @Suppress("DEPRECATION")
-                    intArrayOf(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
+            runCatching {
+                setOnApplyWindowInsetsListener { v, insets ->
+                    runCatching {
+                        val (l, t, r, b) = if (android.os.Build.VERSION.SDK_INT >= 30) {
+                            val ins = insets.getInsets(
+                                android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout(),
+                            )
+                            intArrayOf(ins.left, ins.top, ins.right, ins.bottom)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            intArrayOf(
+                                insets.systemWindowInsetLeft,
+                                insets.systemWindowInsetTop,
+                                insets.systemWindowInsetRight,
+                                insets.systemWindowInsetBottom,
+                            )
+                        }
+                        v.setPadding(pad + l, pad + t, pad + r, pad + b)
+                    }
+                    insets
                 }
-                v.setPadding(pad + l, pad + t, pad + r, pad + b)
-                insets
             }
         }
+
         box.addView(
-            SahlUi.text(this, getString(R.string.crash_title), 22f, getColor(R.color.emerald), true).apply {
-                setPadding(0, 0, 0, SahlUi.dp(this@SahlCrashActivity, 12f))
+            TextView(this).apply {
+                text = titleText
+                textSize = 22f
+                runCatching { setTextColor(titleColor) }
+                setPadding(0, 0, 0, (12f * density).toInt())
             },
         )
+
         box.addView(
-            SahlUi.pillButton(this, getString(R.string.crash_copy), primary = true) {
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("crash", log))
-                Toast.makeText(this@SahlCrashActivity, getString(R.string.crash_copied), Toast.LENGTH_SHORT).show()
+            Button(this).apply {
+                text = copyLabel
+                setOnClickListener {
+                    runCatching {
+                        getSystemService(ClipboardManager::class.java)
+                            ?.setPrimaryClip(ClipData.newPlainText("crash", log))
+                        Toast.makeText(this@SahlCrashActivity, copiedMsg, Toast.LENGTH_SHORT).show()
+                    }
+                }
             },
-            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = SahlUi.dp(this@SahlCrashActivity, 12f) },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = (12f * density).toInt() },
         )
-        val card = ScrollView(this).apply {
+
+        val scroll = ScrollView(this).apply {
             setPadding(pad, pad, pad, pad)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(getColor(R.color.card))
-                cornerRadius = SahlUi.dpf(this@SahlCrashActivity, 18f)
-            }
+            runCatching { setBackgroundColor(cardColor) }
             addView(
                 TextView(this@SahlCrashActivity).apply {
                     text = log
                     textSize = 11.5f
-                    setTextColor(getColor(R.color.text))
-                    SahlUi.applyFont(this)
-                    setTextIsSelectable(true)
+                    runCatching { setTextColor(bodyColor) }
+                    runCatching { setTextIsSelectable(true) }
                 },
             )
         }
-        box.addView(card, LinearLayout.LayoutParams(-1, 0, 1f))
+        box.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(box)
     }
 }
+

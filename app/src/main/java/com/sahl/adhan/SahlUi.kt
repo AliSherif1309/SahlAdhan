@@ -44,40 +44,74 @@ object SahlUi {
 
     fun font(ctx: Context): Typeface {
         cachedFont?.let { return it }
-        val loaded = try {
+        val loaded = runCatching {
             ctx.resources.getFont(R.font.thmanyah)
-        } catch (_: Exception) {
-            Typeface.DEFAULT
-        }
+        }.getOrNull() ?: Typeface.DEFAULT
         cachedFont = loaded
         return loaded
     }
 
     fun applyFont(tv: TextView, bold: Boolean = false) {
-        val base = font(tv.context)
-        tv.typeface = Typeface.create(base, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        runCatching {
+            val base = font(tv.context)
+            tv.typeface = Typeface.create(base, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        }
     }
 
     /**
      * Aligns system bar icon contrast with the actual surface behind the status/navigation bars.
+     * MUST be called AFTER setContentView() so DecorView is installed.
      * - API 35+: edge-to-edge transparent bars over R.color.bg / R.color.card -> light appearance in light mode, dark in night mode.
      * - API 30-34: solid R.color.emerald_dark status bar -> always white status bar icons (APPEARANCE_LIGHT_STATUS_BARS = 0).
      */
     fun applySystemBarAppearance(activity: Activity) {
-        val window = activity.window ?: return
-        val night = isNight(activity)
-        if (Build.VERSION.SDK_INT >= 30) {
-            val ctrl = window.insetsController ?: return
-            val statusMask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-            val navMask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            val lightStatus = Build.VERSION.SDK_INT >= 35 && !night
-            ctrl.setSystemBarsAppearance(if (lightStatus) statusMask else 0, statusMask)
-            ctrl.setSystemBarsAppearance(if (!night) navMask else 0, navMask)
-        } else {
-            @Suppress("DEPRECATION")
-            val flags = window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = flags
+        runCatching {
+            val window = activity.window ?: return
+            val decor = window.decorView ?: return
+            val night = isNight(activity)
+            if (Build.VERSION.SDK_INT >= 30) {
+                val ctrl = decor.windowInsetsController ?: window.insetsController ?: return
+                val statusMask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                val navMask = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                val lightStatus = Build.VERSION.SDK_INT >= 35 && !night
+                ctrl.setSystemBarsAppearance(if (lightStatus) statusMask else 0, statusMask)
+                ctrl.setSystemBarsAppearance(if (!night) navMask else 0, navMask)
+            } else {
+                @Suppress("DEPRECATION")
+                val flags = decor.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+                @Suppress("DEPRECATION")
+                decor.systemUiVisibility = flags
+            }
+        }
+    }
+
+    /** Isolated API 33+ back callback registration so Activity classes never reference OnBackInvokedCallback on API 26-32. */
+    fun registerBackCallback(activity: Activity, onBack: () -> Unit): Any? {
+        if (Build.VERSION.SDK_INT < 33) return null
+        return runCatching { BackApi33.register(activity, onBack) }.getOrNull()
+    }
+
+    fun unregisterBackCallback(activity: Activity, token: Any?) {
+        if (Build.VERSION.SDK_INT < 33 || token == null) return
+        runCatching { BackApi33.unregister(activity, token) }
+    }
+
+    private object BackApi33 {
+        @android.annotation.SuppressLint("NewApi")
+        fun register(activity: Activity, onBack: () -> Unit): Any {
+            val cb = android.window.OnBackInvokedCallback { onBack() }
+            activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                cb,
+            )
+            return cb
+        }
+
+        @android.annotation.SuppressLint("NewApi")
+        fun unregister(activity: Activity, token: Any) {
+            (token as? android.window.OnBackInvokedCallback)?.let {
+                activity.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)
+            }
         }
     }
 
