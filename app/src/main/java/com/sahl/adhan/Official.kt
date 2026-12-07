@@ -21,6 +21,8 @@ object Official {
 
     fun key(qch: Int, date: LocalDate) = "qch_${qch}_$date"
     fun aladhanKey(date: LocalDate) = "al_$date"
+    fun aladhanSigKey(year: Int, month: Int) = "al_sig_${year}_$month"
+    fun aladhanSigKey(date: LocalDate) = aladhanSigKey(date.year, date.monthValue)
 
     fun aladhanSig(city: PrayerCalc.City, methodId: Int, hanafi: Boolean, ym: String): String =
         String.format(Locale.ENGLISH, "%.2f_%.2f_%d_%d_%s", city.lat, city.lng, methodId, if (hanafi) 1 else 0, ym)
@@ -139,7 +141,7 @@ object Official {
                     ed.putString("c_tz", metaTz)
                 } catch (_: Exception) {}
             }
-            ed.putString("al_sig", aladhanSig(city, method.aladhanId, hanafi, "$year-$month"))
+            ed.putString(aladhanSigKey(year, month), aladhanSig(city, method.aladhanId, hanafi, "$year-$month"))
             ed.putString("al_method_name", metaMethodName ?: method.name)
             ed.apply()
             true
@@ -185,7 +187,13 @@ object Official {
             val today = LocalDate.now(prefs.zone)
             val m = prefs.effectiveMethod()
             val sig = aladhanSig(c, m.aladhanId, prefs.hanafi, "${today.year}-${today.monthValue}")
-            if (!force && p.getString("al_sig", "") == sig && p.getString(aladhanKey(today), null) != null) {
+            val hasToday = p.getString(aladhanSigKey(today), "") == sig && p.getString(aladhanKey(today), null) != null
+            val needsNextMonth = today.dayOfMonth >= 27 && run {
+                val next = today.plusMonths(1)
+                val nextSig = aladhanSig(c, m.aladhanId, prefs.hanafi, "${next.year}-${next.monthValue}")
+                p.getString(aladhanSigKey(next), "") != nextSig
+            }
+            if (!force && hasToday && !needsNextMonth) {
                 done?.invoke(true)
                 return
             }

@@ -147,7 +147,7 @@ class RuqyahActivity : Activity() {
     private fun loadItems() {
         // 1) Quran first, in order
         try {
-            val arr = JSONArray(assets.open("ruqyah_quran.json").bufferedReader().readText())
+            val arr = JSONArray(assets.open("ruqyah_quran.json").bufferedReader().use { it.readText() })
             for (i in 0 until arr.length()) {
                 val r = arr.getJSONObject(i)
                 val ay = r.getJSONArray("ayahs")

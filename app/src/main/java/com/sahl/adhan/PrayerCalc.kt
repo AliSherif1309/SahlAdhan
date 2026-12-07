@@ -56,23 +56,23 @@ object PrayerCalc {
     )
 
     val cities = listOf(
-        City("Doha", "الدوحة", 25.2854, 51.5310, "Asia/Qatar", 3, "QA"),
-        City("Al Wakrah", "الوكرة", 25.1659, 51.6038, "Asia/Qatar", country = "QA"),
-        City("Al Khor", "الخور", 25.6839, 51.5058, "Asia/Qatar", country = "QA"),
-        City("Al Shamal", "الشمال", 26.1293, 51.2009, "Asia/Qatar", 6, "QA"),
-        City("Mesaieed", "مسيعيد", 24.9909, 51.5493, "Asia/Qatar", 13, "QA"),
-        City("Dukhan", "دخان", 25.4250, 50.7820, "Asia/Qatar", 14, "QA"),
-        City("Abu Samra", "أبو سمرة", 24.7469, 50.8325, "Asia/Qatar", 15, "QA"),
-        City("Halul", "حالول", 25.6750, 52.4100, "Asia/Qatar", 16, "QA"),
-        City("Makkah", "مكة المكرمة", 21.4225, 39.8262, "Asia/Riyadh", 8, "SA"),
-        City("Madinah", "المدينة المنورة", 24.4672, 39.6111, "Asia/Riyadh", 10, "SA"),
-        City("Riyadh", "الرياض", 24.7136, 46.6753, "Asia/Riyadh", 5, "SA"),
-        City("Dubai", "دبي", 25.2048, 55.2708, "Asia/Dubai", country = "AE"),
-        City("Abu Dhabi", "أبوظبي", 24.4539, 54.3773, "Asia/Dubai", 9, "AE"),
-        City("Kuwait City", "الكويت", 29.3759, 47.9774, "Asia/Kuwait", 7, "KW"),
-        City("Manama", "المنامة", 26.2285, 50.5860, "Asia/Bahrain", 11, "BH"),
-        City("Muscat", "مسقط", 23.5880, 58.3829, "Asia/Muscat", 12, "OM"),
-        City("Cairo", "القاهرة", 30.0444, 31.2357, "Africa/Cairo", country = "EG"),
+        City("Doha", "الدوحة", 25.2854, 51.5310, "Asia/Qatar", 3, "QA", elev = 10.0),
+        City("Al Wakrah", "الوكرة", 25.1659, 51.6038, "Asia/Qatar", country = "QA", elev = 5.0),
+        City("Al Khor", "الخور", 25.6839, 51.5058, "Asia/Qatar", country = "QA", elev = 5.0),
+        City("Al Shamal", "الشمال", 26.1293, 51.2009, "Asia/Qatar", 6, "QA", elev = 5.0),
+        City("Mesaieed", "مسيعيد", 24.9909, 51.5493, "Asia/Qatar", 13, "QA", elev = 5.0),
+        City("Dukhan", "دخان", 25.4250, 50.7820, "Asia/Qatar", 14, "QA", elev = 30.0),
+        City("Abu Samra", "أبو سمرة", 24.7469, 50.8325, "Asia/Qatar", 15, "QA", elev = 15.0),
+        City("Halul", "حالول", 25.6750, 52.4100, "Asia/Qatar", 16, "QA", elev = 10.0),
+        City("Makkah", "مكة المكرمة", 21.4225, 39.8262, "Asia/Riyadh", 8, "SA", elev = 277.0),
+        City("Madinah", "المدينة المنورة", 24.4672, 39.6111, "Asia/Riyadh", 10, "SA", elev = 608.0),
+        City("Riyadh", "الرياض", 24.7136, 46.6753, "Asia/Riyadh", 5, "SA", elev = 612.0),
+        City("Dubai", "دبي", 25.2048, 55.2708, "Asia/Dubai", country = "AE", elev = 5.0),
+        City("Abu Dhabi", "أبوظبي", 24.4539, 54.3773, "Asia/Dubai", 9, "AE", elev = 6.0),
+        City("Kuwait City", "الكويت", 29.3759, 47.9774, "Asia/Kuwait", 7, "KW", elev = 16.0),
+        City("Manama", "المنامة", 26.2285, 50.5860, "Asia/Bahrain", 11, "BH", elev = 5.0),
+        City("Muscat", "مسقط", 23.5880, 58.3829, "Asia/Muscat", 12, "OM", elev = 15.0),
+        City("Cairo", "القاهرة", 30.0444, 31.2357, "Africa/Cairo", country = "EG", elev = 23.0),
     )
 
     fun isInQatarBounds(lat: Double, lng: Double): Boolean = lat in 24.4..26.3 && lng in 50.6..52.5
@@ -103,6 +103,19 @@ object PrayerCalc {
         val dLat = rad(lat2 - lat1); val dLng = rad(lng2 - lng1)
         val a = sin(dLat / 2).pow(2) + cos(rad(lat1)) * cos(rad(lat2)) * sin(dLng / 2).pow(2)
         return 6371.0 * 2 * atan2(sqrt(a), sqrt(1 - a))
+    }
+
+    /** Umm al-Qura uses +120 min for Isha during Ramadan (Hijri month 9), +90 min otherwise. */
+    fun effectiveIshaMinutes(date: LocalDate, m: Method): Int {
+        if (m.aladhanId == 4 && m.ishaMinutes > 0) {
+            val isRamadan = try {
+                java.time.chrono.HijrahDate.from(date).get(java.time.temporal.ChronoField.MONTH_OF_YEAR) == 9
+            } catch (_: Exception) {
+                false
+            }
+            if (isRamadan) return 120
+        }
+        return m.ishaMinutes
     }
 
     data class SunnahTimes(
@@ -143,23 +156,34 @@ object PrayerCalc {
         fun atAltitude(alt: Double, guess: Double, morning: Boolean): Double {
             var t = guess
             repeat(3) {
+                if (!t.isFinite()) return Double.NaN
                 val decl = sun(jd + t / 24.0).first
-                val cosH = (sin(rad(alt)) - sin(rad(lat)) * sin(rad(decl))) / (cos(rad(lat)) * cos(rad(decl)))
-                if (cosH < -1.0 || cosH > 1.0) return Double.NaN   // sun never reaches this angle today
+                val denom = cos(rad(lat)) * cos(rad(decl))
+                if (denom == 0.0 || !denom.isFinite()) return Double.NaN
+                val cosH = (sin(rad(alt)) - sin(rad(lat)) * sin(rad(decl))) / denom
+                if (!cosH.isFinite() || cosH < -1.0 || cosH > 1.0) return Double.NaN   // sun never reaches this angle today
                 val h = deg(acos(cosH)) / 15.0
                 val noon = noonUtc(t)
                 t = if (morning) noon - h else noon + h
             }
-            return t
+            return if (t.isFinite()) t else Double.NaN
         }
 
-        val dhuhr = noonUtc(12.0 - lngHours)
+        val dhuhr = noonUtc(12.0 - lngHours).let { if (it.isFinite()) it else 12.0 - lngHours }
         val fajr = atAltitude(-m.fajr, 5.0 - lngHours, true)
         val sunAlt = -0.8333 - 0.0347 * sqrt(max(0.0, city.elev))
-        val sunrise = atAltitude(sunAlt, 6.0 - lngHours, true)
-        val asr = run {
+        var sunrise = atAltitude(sunAlt, 6.0 - lngHours, true)
+        var maghrib = atAltitude(sunAlt, 18.0 - lngHours, false)
+        // Guard polar summer (midnight sun) & polar winter (polar night) with symmetric solar-noon anchors.
+        if (!sunrise.isFinite()) sunrise = if (maghrib.isFinite()) (2.0 * dhuhr - maghrib) else (dhuhr - 6.0)
+        if (!maghrib.isFinite()) maghrib = if (sunrise.isFinite()) (2.0 * dhuhr - sunrise) else (dhuhr + 6.0)
+        if (sunrise >= dhuhr) sunrise = dhuhr - 6.0
+        if (maghrib <= dhuhr) maghrib = dhuhr + 6.0
+
+        var asr = run {
             var t = 15.0 - lngHours
             repeat(3) {
+                if (!t.isFinite()) return@run Double.NaN
                 val decl = sun(jd + t / 24.0).first
                 val factor = if (hanafi) 2.0 else 1.0
                 val alt = deg(atan(1.0 / (factor + tan(rad(abs(lat - decl))))))
@@ -167,32 +191,43 @@ object PrayerCalc {
             }
             t
         }
-        val maghrib = atAltitude(sunAlt, 18.0 - lngHours, false)
-        var isha = if (m.ishaMinutes > 0) maghrib + m.ishaMinutes / 60.0
+        if (!asr.isFinite() || asr <= dhuhr || asr >= maghrib) {
+            asr = dhuhr + (maghrib - dhuhr) * 0.5
+        }
+
+        val ishaMin = effectiveIshaMinutes(date, m)
+        var isha = if (ishaMin > 0) maghrib + ishaMin / 60.0
                    else atAltitude(-m.isha, 19.5 - lngHours, false)
-        // Far north/south in summer the sun may not sink to the Fajr/Isha angle:
-        // use the "angle-based" rule (a share of the night = angle / 60), as most authorities do.
+        // Far north/south in summer or polar latitudes: fall back to angle-based / 1/7th-of-day share.
         var fajrT = fajr
-        val night = 24.0 - (maghrib - sunrise)
-        if (fajrT.isNaN() && !sunrise.isNaN()) fajrT = sunrise - m.fajr / 60.0 * night
-        if (isha.isNaN() && !maghrib.isNaN()) isha = maghrib + m.isha / 60.0 * night
+        val rawNight = 24.0 - (maghrib - sunrise)
+        val night = if (rawNight.isFinite() && rawNight > 0.0) rawNight else 24.0 / 7.0
+        if (!fajrT.isFinite()) {
+            val share = if (m.fajr > 0.0) m.fajr / 60.0 else (1.0 / 7.0)
+            fajrT = sunrise - share * night
+        }
+        if (!isha.isFinite()) {
+            val share = if (m.isha > 0.0) m.isha / 60.0 else (1.0 / 7.0)
+            isha = maghrib + share * night
+        }
 
         val zone = ZoneId.of(city.tz)
         val base = date.atStartOfDay(ZoneOffset.UTC)
         fun toZ(h: Double, adjMin: Int): ZonedDateTime {
-            val secs = (h * 3600.0).roundToLong() + adjMin * 60L
+            val safeH = if (h.isFinite()) h else dhuhr
+            val secs = (safeH * 3600.0).roundToLong() + adjMin * 60L
             return if (m.aladhanId == 10) {
                 // Preserve exact Qatar timetable ceiling rounding
                 val z = base.plusSeconds(secs).withZoneSameInstant(zone)
                 (if (z.second > 0) z.plusMinutes(1) else z).withSecond(0).withNano(0)
             } else {
-                // Standard nearest-minute rounding for global methods
-                base.plusSeconds(((secs + 30L) / 60L) * 60L).withZoneSameInstant(zone).withSecond(0).withNano(0)
+                // Standard nearest-minute rounding for global methods (floorDiv handles negative UTC secs accurately)
+                base.plusSeconds(Math.floorDiv(secs + 30L, 60L) * 60L).withZoneSameInstant(zone).withSecond(0).withNano(0)
             }
         }
         val o = m.off
         // with a fixed Isha interval, Isha follows Maghrib's offset too
-        val ishaOff = o[5] + (if (m.ishaMinutes > 0) o[4] else 0)
+        val ishaOff = o[5] + (if (ishaMin > 0) o[4] else 0)
         return listOf(
             toZ(fajrT, o[0] + adj[0]), toZ(sunrise, o[1]), toZ(dhuhr, o[2] + adj[1]),
             toZ(asr, o[3] + adj[2]), toZ(maghrib, o[4] + adj[3]), toZ(isha, ishaOff + adj[4])

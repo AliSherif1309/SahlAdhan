@@ -43,8 +43,28 @@ object Scheduler {
 
     private fun setAt(ctx: Context, millis: Long, pi: PendingIntent) {
         val am = ctx.getSystemService(AlarmManager::class.java)
-        if (canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi)
-        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi)
+        if (canExact(ctx)) {
+            try {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi)
+                return
+            } catch (_: SecurityException) {}
+        }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi)
+    }
+
+    private fun setAlarmClockAt(ctx: Context, millis: Long, pi: PendingIntent) {
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        if (canExact(ctx)) {
+            try {
+                val showIntent = PendingIntent.getActivity(
+                    ctx, 0, Intent(ctx, MainActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(millis, showIntent), pi)
+                return
+            } catch (_: SecurityException) {}
+        }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis, pi)
     }
 
     private fun pi(ctx: Context, req: Int, intent: Intent) = PendingIntent.getBroadcast(
@@ -68,7 +88,8 @@ object Scheduler {
             if (prefs.alert(i) == ALERT_OFF) { am.cancel(p); continue }
             val t = if (i == 6) first else if (i == 5) (if (sunToday.isAfter(now)) sunToday else sunTomorrow)
                     else if (today[i].isAfter(now)) today[i] else tomorrow[i]
-            setAt(ctx, t.toInstant().toEpochMilli(), p)
+            if (i in 0..4) setAlarmClockAt(ctx, t.toInstant().toEpochMilli(), p)
+            else setAt(ctx, t.toInstant().toEpochMilli(), p)
         }
 
         // Iqama alerts (optional): adhan time + minutes, played via AdhanService so stop methods work
@@ -177,7 +198,8 @@ object Scheduler {
     }
 
     /** Short alerts: one notification channel per sound (Android fixes a channel's sound). */
-    fun shortChannelId(ctx: Context, key: String = Prefs(ctx).shortSound) = "short_$key"
+    fun shortChannelId(ctx: Context, key: String = Prefs(ctx).shortSound) =
+        if (Sounds.isCustom(key)) "short_custom_safe" else "short_$key"
 
     fun ensureChannels(ctx: Context, shortKey: String? = null) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -194,9 +216,9 @@ object Scheduler {
         nm.createNotificationChannel(reminders)
         val key = shortKey ?: Prefs(ctx).shortSound
         val label = Sounds.short.firstOrNull { it.key == key }?.label ?: R.string.alert_short
-        val short = NotificationChannel("short_$key", c.getString(R.string.alert_short) + " · " + c.getString(label),
+        val short = NotificationChannel(shortChannelId(ctx, key), c.getString(R.string.alert_short) + " · " + c.getString(label),
             NotificationManager.IMPORTANCE_HIGH).apply {
-            setSound(Sounds.uri(ctx, key), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            setSound(Sounds.channelUri(ctx, key), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             enableVibration(true)
         }

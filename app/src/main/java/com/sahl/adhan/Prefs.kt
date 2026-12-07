@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.media.RingtoneManager
 import android.net.Uri
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.chrono.HijrahDate
@@ -107,8 +108,13 @@ class Prefs(ctx: Context) {
         val ed = p.edit().putString("c_name", name).putFloat("c_lat", lat.toFloat()).putFloat("c_lng", lng.toFloat())
             .putString("c_tz", tz).putInt("c_qch", qch)
             .putString("c_country", cc).putFloat("c_elev", elev.toFloat())
+            .putLong("loc_updated_at", System.currentTimeMillis())
             .putInt("city", PrayerCalc.cities.size)
-        if (moved) ed.remove("al_sig")
+        if (moved) {
+            for (k in p.all.keys) {
+                if (k == "al_sig" || k.startsWith("al_sig_")) ed.remove(k)
+            }
+        }
         ed.apply()
     }
     val custom: PrayerCalc.City? get() = p.getString("c_name", null)?.let {
@@ -132,7 +138,13 @@ class Prefs(ctx: Context) {
 
     fun effectiveMethod(): PrayerCalc.Method = PrayerCalc.methods[effectiveMethodIndex()]
 
-    fun clearOnlineCache() { p.edit().remove("al_sig").apply() }
+    fun clearOnlineCache() {
+        val ed = p.edit()
+        for (k in p.all.keys) {
+            if (k == "al_sig" || k.startsWith("al_sig_")) ed.remove(k)
+        }
+        ed.apply()
+    }
 
     /** True when today's times come from the official Qatar Calendar House */
     fun isOfficial(date: LocalDate) = officialSync && city.qch > 0 && p.getString(Official.key(city.qch, date), null) != null
@@ -142,7 +154,7 @@ class Prefs(ctx: Context) {
         val c = city
         if (!officialSync || c.qch > 0) return false
         val expectedSig = Official.aladhanSig(c, effectiveMethod().aladhanId, hanafi, "${date.year}-${date.monthValue}")
-        return p.getString("al_sig", "") == expectedSig && p.getString(Official.aladhanKey(date), null) != null
+        return p.getString(Official.aladhanSigKey(date), "") == expectedSig && p.getString(Official.aladhanKey(date), null) != null
     }
 
     val zone: ZoneId get() = ZoneId.of(city.tz)
@@ -155,8 +167,8 @@ class Prefs(ctx: Context) {
                 val mins = s.split(",").map { it.toInt() }
                 if (mins.size == 6) {
                     val adjFor = intArrayOf(adj(0), 0, adj(1), adj(2), adj(3), adj(4))
-                    // Official times are Qatar local time (Gulf cities on the site are given in their own local time)
-                    return mins.mapIndexed { r, m -> date.atStartOfDay(zone).plusMinutes((m + adjFor[r]).toLong()) }
+                    // Official times are wall-clock local times (preserved across DST transitions)
+                    return mins.mapIndexed { r, m -> wallClockTime(date, m + adjFor[r], zone) }
                 }
             }
         }
@@ -165,7 +177,7 @@ class Prefs(ctx: Context) {
                 val mins = s.split(",").map { it.toInt() }
                 if (mins.size == 6) {
                     val adjFor = intArrayOf(adj(0), 0, adj(1), adj(2), adj(3), adj(4))
-                    return mins.mapIndexed { r, m -> date.atStartOfDay(zone).plusMinutes((m + adjFor[r]).toLong()) }
+                    return mins.mapIndexed { r, m -> wallClockTime(date, m + adjFor[r], zone) }
                 }
             }
         }
@@ -199,6 +211,15 @@ class Prefs(ctx: Context) {
         val today = fard(now.toLocalDate())
         today.forEachIndexed { i, t -> if (t.isAfter(now)) return i to t }
         return 0 to fard(now.toLocalDate().plusDays(1))[0]
+    }
+
+    companion object {
+        /** Reconstructs minutes-since-midnight as wall-clock local time so DST transitions never shift prayers by ±1h. */
+        fun wallClockTime(date: LocalDate, totalMinutes: Int, zone: ZoneId): ZonedDateTime {
+            val dayOffset = Math.floorDiv(totalMinutes, 1440).toLong()
+            val modMin = Math.floorMod(totalMinutes, 1440)
+            return ZonedDateTime.of(date.plusDays(dayOffset), LocalTime.of(modMin / 60, modMin % 60), zone)
+        }
     }
 }
 
@@ -254,6 +275,20 @@ object Sounds {
             key == "system" || key == "takbir" || key.startsWith("chime") ->
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             else -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        }
+    }
+
+    /** Safe URI for NotificationChannel.setSound — never exposes private file:// URIs to SystemUI. */
+    fun channelUri(ctx: Context, key: String): Uri {
+        if (!isCustom(key)) {
+            val id = rawId(ctx, key)
+            if (id != 0) return Uri.parse("android.resource://${ctx.packageName}/$id")
+        }
+        val fallbackId = rawId(ctx, "chime_soft").takeIf { it != 0 } ?: rawId(ctx, "sahl_chime")
+        return if (key != "system" && fallbackId != 0) {
+            Uri.parse("android.resource://${ctx.packageName}/$fallbackId")
+        } else {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         }
     }
 }

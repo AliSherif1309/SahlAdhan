@@ -41,8 +41,18 @@ class MainActivity : Activity() {
     private var viewDate: LocalDate? = null
     private var currentTab = 0
     private var adhkarCat = AdhkarTab.CAT_MORNING
-    private var calMonth = YearMonth.now()
+    private lateinit var calMonth: YearMonth
     private val font by lazy { try { resources.getFont(R.font.thmanyah) } catch (e: Exception) { null } }
+
+    private data class HeroScheduleCache(
+        val date: LocalDate,
+        val rev: Int,
+        val todayFard: List<ZonedDateTime>,
+        val yesterdayIsha: ZonedDateTime,
+        val tomorrowFajr: ZonedDateTime,
+    )
+    private var heroCache: HeroScheduleCache? = null
+    private var prefsRev = 0
 
     private var heroCountdown: TextView? = null
     private var heroLabel: TextView? = null
@@ -202,6 +212,7 @@ class MainActivity : Activity() {
         SahlCore.catchCrashes(this)
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        calMonth = YearMonth.now(prefs.zone)
         Scheduler.ensureChannels(this)
         handleIntentExtras(intent)
 
@@ -261,10 +272,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        prefsRev++; heroCache = null
         Scheduler.scheduleAll(this); Widgets.updateAll(this); render()
-        Official.syncIfNeeded(this) { ok -> if (ok) runOnUiThread { Widgets.updateAll(this); render() } }
+        Official.syncIfNeeded(this) { ok -> if (ok) runOnUiThread { prefsRev++; heroCache = null; Widgets.updateAll(this); render() } }
         AutoLocation.syncPassiveRegistration(this)
-        AutoLocation.checkIfNeeded(this, onUpdated = { runOnUiThread { Widgets.updateAll(this); render() } })
+        AutoLocation.checkIfNeeded(this, onUpdated = { runOnUiThread { prefsRev++; heroCache = null; Widgets.updateAll(this); render() } })
         if (!checked) { checked = true; checkUpdates(false) }
         tickerHandler.removeCallbacks(ticker)
         tickerHandler.post(ticker)
@@ -301,7 +313,7 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun refreshAll() { Scheduler.scheduleAll(this); Widgets.updateAll(this); render() }
+    private fun refreshAll() { prefsRev++; heroCache = null; Scheduler.scheduleAll(this); Widgets.updateAll(this); render() }
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -365,19 +377,28 @@ class MainActivity : Activity() {
 
         val now = ZonedDateTime.now(prefs.zone)
         val today = now.toLocalDate()
-        val todayFard = prefs.fard(today)
-        val yesterdayIsha = prefs.fard(today.minusDays(1))[4]
+        val cache = heroCache?.takeIf { it.date == today && it.rev == prefsRev } ?: run {
+            val todayFard = prefs.fard(today)
+            val yesterdayIsha = prefs.fard(today.minusDays(1))[4]
+            val tomorrowFajr = prefs.fard(today.plusDays(1))[0]
+            HeroScheduleCache(today, prefsRev, todayFard, yesterdayIsha, tomorrowFajr).also { heroCache = it }
+        }
+        val todayFard = cache.todayFard
 
-        // Find last prayer and next prayer
+        // Find last prayer and next prayer from cached schedule
         var lastIdx = -1
-        var lastTime = yesterdayIsha
+        var lastTime = cache.yesterdayIsha
+        var nextI = 0
+        var nextT = cache.tomorrowFajr
         for (i in 0..4) {
             if (!todayFard[i].isAfter(now)) {
                 lastIdx = i
                 lastTime = todayFard[i]
+            } else if (nextT == cache.tomorrowFajr) {
+                nextI = i
+                nextT = todayFard[i]
             }
         }
-        val (nextI, nextT) = prefs.next(now)
 
         // Check if currently inside post-Adhan Iqama window
         val inIqama = lastIdx in 0..4 && prefs.opt("iqama") && prefs.iqamaEnabled(lastIdx) &&

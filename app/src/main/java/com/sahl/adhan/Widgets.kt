@@ -165,18 +165,18 @@ object Widgets {
 
 class CompactWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
-        ids.forEach { m.updateAppWidget(it, Widgets.compact(ctx)) }; Banner.update(ctx); Scheduler.scheduleAll(ctx)
+        ids.forEach { m.updateAppWidget(it, Widgets.compact(ctx)) }; Banner.update(ctx)
     }
 }
 
 class WideWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
-        ids.forEach { m.updateAppWidget(it, Widgets.wide(ctx)) }; Banner.update(ctx); Scheduler.scheduleAll(ctx)
+        ids.forEach { m.updateAppWidget(it, Widgets.wide(ctx)) }; Banner.update(ctx)
     }
 }
 
 class KhatmahWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, m: AppWidgetManager, ids: IntArray) {
-        ids.forEach { m.updateAppWidget(it, Widgets.khatmah(ctx)) }; Banner.update(ctx); Scheduler.scheduleAll(ctx)
+        ids.forEach { m.updateAppWidget(it, Widgets.khatmah(ctx)) }; Banner.update(ctx)
     }
 }
