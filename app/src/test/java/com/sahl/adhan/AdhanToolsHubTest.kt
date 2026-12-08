@@ -94,7 +94,7 @@ class AdhanToolsHubTest {
 
     @Test
     fun invalidDocumentsLeaveExistingSettingsUntouched() {
-        val existing = mapOf("banner" to true, "lang" to "ar", "dnd_active" to true)
+        val existing = mapOf<String, Any>("banner" to true, "lang" to "ar", "dnd_active" to true)
         val stored = existing.toMutableMap()
         val good = AdhanBackup.encode(mapOf("banner" to false))
         val invalid = listOf(
