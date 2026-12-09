@@ -229,4 +229,7 @@
     <string name="tools_import_failed">تعذّرت استعادة الإعدادات من هذا الملف.</string>
     <string name="tools_exported">تم تصدير النسخة الاحتياطية للإعدادات.</string>
     <string name="tools_restored">تمت استعادة الإعدادات (%1$s)</string>
+    <string name="union_short_label">الأذان</string>
+    <string name="union_title">اتحاد سهل</string>
+    <string name="union_downloading">جاري تحميل %1$s...</string>
 </resources>

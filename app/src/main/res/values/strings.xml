@@ -229,4 +229,7 @@
     <string name="tools_import_failed">Could not restore settings from this file.</string>
     <string name="tools_exported">Settings backup exported.</string>
     <string name="tools_restored">Settings restored (%1$s)</string>
+    <string name="union_short_label">Adhan</string>
+    <string name="union_title">Sahl Union</string>
+    <string name="union_downloading">Downloading Sahl %1$s...</string>
 </resources>

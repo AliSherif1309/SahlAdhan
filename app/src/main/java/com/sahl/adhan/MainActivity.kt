@@ -1100,7 +1100,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() },
         )
         val uCard = card()
-        uCard.addView(text(if (ar) "اتحاد سهل" else "Sahl Union", 13f, goldHdr, true))
+        uCard.addView(text(getString(R.string.union_title), 13f, goldHdr, true))
         uCard.addView(SahlUnionApps.strip(this, c(R.color.sub)))
     }
 
