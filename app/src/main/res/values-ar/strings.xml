@@ -31,7 +31,7 @@
     <string name="test_title">تجربة سهل للأذان</string>
     <string name="in_time">بعد</string>
     <string name="widget_khatmah">سهل للأذان · نمط ختمة</string>
-    <string name="remaining">الوقت المتبقي حتى %1$s</string>
+    <string name="remaining">المتبقي حتى %1$s</string>
     <string name="language">اللغة</string>
     <string name="lang_system">لغة الهاتف</string>
     <string name="sound_full">صوت الأذان الكامل</string>
