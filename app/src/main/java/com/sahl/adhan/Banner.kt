@@ -56,6 +56,18 @@ object Banner {
             .setContentIntent(open).build())
     }
 
+    private const val DIM_NAME = 0x73FFFFFF.toInt()
+    private const val DIM_TIME = 0x80FFFFFF.toInt()
+    private const val SOFT_WHITE = 0xF2FFFFFF.toInt()
+    private const val MUTED_EDGE = 0xB3FFFFFF.toInt()
+
+    internal fun prayerProgressPercent(nowMs: Long, startMs: Long, endMs: Long): Int {
+        if (endMs <= startMs) return 0
+        if (nowMs >= endMs) return 100
+        if (nowMs <= startMs) return 2
+        return (((nowMs - startMs) * 100L) / (endMs - startMs)).toInt().coerceIn(2, 98)
+    }
+
     private fun updateFancy(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         val prefs = Prefs(ctx)
@@ -73,6 +85,33 @@ object Banner {
         // Expanded strip always shows today's times, matching inside the app
         val todayTimes = prefs.times(today)
         val shownTimes = if (shownDate == today) todayTimes else prefs.times(shownDate)
+        val includeSunrise = prefs.opt("sunrise")
+
+        // Compute previous -> next prayer window for the timeline progress bar
+        val (prevRow, prevTime, nextRow, nextTime) = if (s.since) {
+            val (nr, nt) = prefs.nextRow(now)
+            arrayOf(s.row, s.time, nr, nt)
+        } else {
+            val (pr, pt) = if (s.row == 0) {
+                5 to prefs.times(shownDate.minusDays(1))[5]
+            } else {
+                val p = if (s.row == 2 && !includeSunrise) 0 else s.row - 1
+                p to shownTimes[p]
+            }
+            arrayOf(pr, pt, s.row, s.time)
+        }
+        val prevRowIdx = prevRow as Int
+        val prevZdt = prevTime as ZonedDateTime
+        val nextRowIdx = nextRow as Int
+        val nextZdt = nextTime as ZonedDateTime
+        val progressPct = prayerProgressPercent(
+            now.toInstant().toEpochMilli(),
+            prevZdt.toInstant().toEpochMilli(),
+            nextZdt.toInstant().toEpochMilli(),
+        )
+        val prevEdge = "${Names.row(c, prevRowIdx, prevZdt.toLocalDate())} ${Widgets.fmt(prevZdt)}"
+        val nextEdge = "${Names.row(c, nextRowIdx, nextZdt.toLocalDate())} ${Widgets.fmt(nextZdt)}"
+
         val subShort = buildList {
             add(prefs.city.let { if (ar) it.ar else it.en })
             if (prefs.opt("b_hijri")) add(Widgets.hijri(c, today))
@@ -85,31 +124,58 @@ object Banner {
                     prefs.nextRow(now)
                 } else {
                     var nextR = s.row + 1
-                    if (nextR == 1 && !prefs.opt("sunrise")) nextR = 2
+                    if (nextR == 1 && !includeSunrise) nextR = 2
                     if (nextR <= 5) nextR to shownTimes[nextR] else 0 to prefs.times(shownDate.plusDays(1))[0]
                 }
                 add(c.getString(R.string.then) + " " + Names.row(c, nr.first, nr.second.toLocalDate()) + " " + Widgets.fmt(nr.second))
             }
         }.joinToString("  ·  ")
 
+        val density = ctx.resources.displayMetrics.density
+        val pillPadH = (9 * density).toInt()
+        val pillPadV = (2 * density).toInt()
+
         fun fill(v: RemoteViews, big: Boolean) {
-            // Name + time on the reading side, label on the other
-            // Arabic reads: الفجر · باقي 7:19:00 · 04:33   (English: Fajr · in 7:19:00 · 4:33)
+            // Name pill on the reading side, crisp adhan time on the opposite side
             val label = c.getString(if (s.since) R.string.since_short else R.string.remaining_short)
             val time = Widgets.fmt(s.time)
-            v.setTextViewText(R.id.b_right, if (ar) name else time)
-            v.setTextViewText(R.id.b_left, if (ar) time else name)
-            v.setTextColor(if (ar) R.id.b_left else R.id.b_right, 0xCCFFFFFF.toInt())
+            val nameId = if (ar) R.id.b_right else R.id.b_left
+            val timeId = if (ar) R.id.b_left else R.id.b_right
+
+            v.setTextViewText(nameId, name)
+            v.setInt(nameId, "setBackgroundResource", R.drawable.bg_banner_prayer_pill)
+            v.setViewPadding(nameId, pillPadH, pillPadV, pillPadH, pillPadV)
+            v.setTextColor(nameId, GOLD)
+
+            v.setTextViewText(timeId, time)
+            v.setInt(timeId, "setBackgroundResource", R.drawable.pill_none)
+            v.setViewPadding(timeId, 0, 0, 0, 0)
+            v.setTextColor(timeId, SOFT_WHITE)
+
             v.setTextViewText(R.id.b_lab_r, if (ar) label else "")
             v.setTextViewText(R.id.b_lab_l, if (ar) "" else label)
             v.setViewVisibility(R.id.b_lab_r, if (ar) android.view.View.VISIBLE else android.view.View.GONE)
             v.setViewVisibility(R.id.b_lab_l, if (ar) android.view.View.GONE else android.view.View.VISIBLE)
             Widgets.countdown(v, R.id.b_timer, s.time, s.since)
+
+            val activeProg = if (ar) R.id.b_prog_rtl else R.id.b_prog_ltr
+            val inactiveProg = if (ar) R.id.b_prog_ltr else R.id.b_prog_rtl
+            v.setViewVisibility(activeProg, android.view.View.VISIBLE)
+            v.setViewVisibility(inactiveProg, android.view.View.GONE)
+            v.setProgressBar(activeProg, 100, progressPct, false)
+
             v.setTextViewText(R.id.b_sub, if (big) sub else subShort)
             if (!big) return
+
+            v.setViewVisibility(R.id.b_edge_l, android.view.View.VISIBLE)
+            v.setViewVisibility(R.id.b_edge_r, android.view.View.VISIBLE)
+            v.setTextViewText(R.id.b_edge_l, if (ar) nextEdge else prevEdge)
+            v.setTextColor(R.id.b_edge_l, if (ar) GOLD else MUTED_EDGE)
+            v.setTextViewText(R.id.b_edge_r, if (ar) prevEdge else nextEdge)
+            v.setTextColor(R.id.b_edge_r, if (ar) MUTED_EDGE else GOLD)
+
             val showStrip = prefs.opt("b_times")
-            val vis = if (showStrip) android.view.View.VISIBLE else android.view.View.GONE
-            v.setViewVisibility(R.id.b_strip, vis); v.setViewVisibility(R.id.b_div, vis)
+            v.setViewVisibility(R.id.b_strip, if (showStrip) android.view.View.VISIBLE else android.view.View.GONE)
             if (!showStrip) return
             val labels = intArrayOf(R.string.fajr, R.string.sunrise, R.string.dhuhr, R.string.asr, R.string.maghrib, R.string.isha)
             val cells = intArrayOf(R.id.c0, R.id.c1, R.id.c2, R.id.c3, R.id.c4, R.id.c5)
@@ -118,11 +184,20 @@ object Banner {
             for (slot in 0..5) {
                 val r = if (ar) 5 - slot else slot   // Arabic: Fajr on the right
                 val hi = r == s.row && shownDate == today
+                val passed = !hi && todayTimes[r].isBefore(now)
                 v.setTextViewText(ns[slot], if (r == 2) Names.of(c, 1, today) else c.getString(labels[r]))
                 v.setTextViewText(ts[slot], Widgets.fmt(todayTimes[r]))
-                v.setInt(cells[slot], "setBackgroundResource", if (hi) R.drawable.pill_gold else R.drawable.pill_none)
-                v.setTextColor(ns[slot], if (hi) DARK else 0xD9FFFFFF.toInt())
-                v.setTextColor(ts[slot], if (hi) DARK else WHITE)
+                v.setInt(cells[slot], "setBackgroundResource", if (hi) R.drawable.bg_banner_cell_active else R.drawable.pill_none)
+                v.setTextColor(ns[slot], when {
+                    hi -> GOLD
+                    passed -> DIM_NAME
+                    else -> 0xD9FFFFFF.toInt()
+                })
+                v.setTextColor(ts[slot], when {
+                    hi -> WHITE
+                    passed -> DIM_TIME
+                    else -> SOFT_WHITE
+                })
             }
         }
         val small = RemoteViews(ctx.packageName, R.layout.notif_small).also { fill(it, false) }
