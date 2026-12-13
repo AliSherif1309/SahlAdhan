@@ -232,4 +232,8 @@
     <string name="union_short_label">الأذان</string>
     <string name="union_title">اتحاد سهل</string>
     <string name="union_downloading">جارٍ تنزيل سهل %1$s...</string>
+    <string name="notif_prayer_approaching">اقترب وقت الصلاة</string>
+    <string name="notif_iqama_badge">حان وقت الإقامة</string>
+    <string name="notif_prayer_time_badge">حان وقت الصلاة</string>
+    <string name="pre_adhan_time_formatted">المتبقي حتى %2$s: %1$s</string>
 </resources>
