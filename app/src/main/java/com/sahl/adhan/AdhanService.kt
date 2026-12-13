@@ -390,15 +390,24 @@ class AdhanService : Service(), SensorEventListener {
             Intent(this, MainActivity::class.java).putExtra("open_tab", 1).putExtra("open_adhkar", "post_salah"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val n = SahlNotif.apply(this, Notification.Builder(this, "adhan_playing"))
-            .setContentTitle(AlarmReceiver.title(this, prayer))
-            .setContentText(Prefs(this).city.let { if (Names.isArabic(c)) it.ar else it.en })
-            .setCategory(Notification.CATEGORY_ALARM)
-            .setContentIntent(open)
-            .setDeleteIntent(stop)
-            .addAction(Notification.Action.Builder(null, c.getString(R.string.stop_adhan), stop).build())
-            .addAction(Notification.Action.Builder(null, c.getString(R.string.post_salah_adhkar), postSalah).build())
-            .build()
+        val presentation = AlarmReceiver.alertPresentation(this, prayer)
+        fun buildAdhanNotif(decorated: Boolean): Notification {
+            val b = Notification.Builder(this, "adhan_playing")
+            if (decorated) {
+                SahlNotif.applyAmberCard(this, b, presentation)
+            } else {
+                SahlNotif.apply(this, b)
+                    .setContentTitle(presentation.fallbackTitle)
+                    .setContentText(presentation.subtitle)
+            }
+            return b.setCategory(Notification.CATEGORY_ALARM)
+                .setContentIntent(open)
+                .setDeleteIntent(stop)
+                .addAction(Notification.Action.Builder(null, c.getString(R.string.stop_adhan), stop).build())
+                .addAction(Notification.Action.Builder(null, c.getString(R.string.post_salah_adhkar), postSalah).build())
+                .build()
+        }
+        val n = runCatching { buildAdhanNotif(true) }.getOrElse { buildAdhanNotif(false) }
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(NOTIF_ID, n)
 

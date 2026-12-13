@@ -74,16 +74,7 @@ class AlarmReceiver : BroadcastReceiver() {
             return am.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL
         }
 
-        fun silentNotify(ctx: Context, prayer: Int) {
-            Scheduler.ensureChannels(ctx)
-            val c = ctx.localized()
-            val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            val b = SahlNotif.apply(ctx, Notification.Builder(ctx, "adhan_silent"))
-                .setContentTitle(title(ctx, prayer))
-                .setContentText(Prefs(ctx).city.let { if (Names.isArabic(c)) it.ar else it.en })
-                .setCategory(Notification.CATEGORY_REMINDER)
-                .setContentIntent(open)
-                .setAutoCancel(true)
+        private fun addPostSalahAction(ctx: Context, c: Context, prayer: Int, b: Notification.Builder) {
             if (prayer in 0..4 || prayer in 10..14) {
                 val postSalah = PendingIntent.getActivity(
                     ctx, 12,
@@ -92,7 +83,115 @@ class AlarmReceiver : BroadcastReceiver() {
                 )
                 b.addAction(Notification.Action.Builder(null, c.getString(R.string.post_salah_adhkar), postSalah).build())
             }
-            ctx.getSystemService(NotificationManager::class.java).notify(1000 + prayer + 1, b.build())
+        }
+
+        internal fun alertPresentation(ctx: Context, prayer: Int): SahlNotif.AlertPresentation {
+            val c = ctx.localized()
+            val prefs = Prefs(ctx)
+            val today = java.time.LocalDate.now(prefs.zone)
+            val city = prefs.city.let { if (Names.isArabic(c)) it.ar else it.en }
+            val prayerIdx = when {
+                prayer in 20..24 -> prayer - 20
+                prayer in 10..14 -> prayer - 10
+                prayer in 0..4 -> prayer
+                else -> -1
+            }
+            val timeStr = when {
+                prayerIdx in 0..4 -> {
+                    val row = if (prayerIdx == 0) 0 else prayerIdx + 1
+                    runCatching { Widgets.fmt(prefs.times(today)[row]) }.getOrNull()
+                }
+                prayer == 5 -> runCatching { Widgets.fmt(prefs.times(today)[1]) }.getOrNull()
+                else -> null
+            }
+            val subtitle = if (!timeStr.isNullOrBlank()) "$city · $timeStr" else city
+            val fallbackTitle = title(ctx, prayer)
+            return when {
+                prayer in 20..24 -> {
+                    val p = prayer - 20
+                    val mins = prefs.preAdhanMin(p)
+                    SahlNotif.AlertPresentation(
+                        label = c.getString(R.string.notif_prayer_approaching),
+                        countdown = SahlNotif.formatMinutes(c, mins),
+                        prayerName = Names.of(c, p, today),
+                        subtitle = subtitle,
+                        fallbackTitle = fallbackTitle,
+                    )
+                }
+                prayer == -3 -> SahlNotif.AlertPresentation(
+                    label = c.getString(R.string.notif_prayer_approaching),
+                    countdown = SahlNotif.formatMinutes(c, 1),
+                    prayerName = c.getString(R.string.test_pre_adhan_title),
+                    subtitle = subtitle,
+                    fallbackTitle = fallbackTitle,
+                )
+                prayer in 10..14 -> SahlNotif.AlertPresentation(
+                    label = c.getString(R.string.notif_iqama_badge),
+                    countdown = null,
+                    prayerName = Names.of(c, prayer - 10, today),
+                    subtitle = subtitle,
+                    fallbackTitle = fallbackTitle,
+                )
+                prayer == -2 -> SahlNotif.AlertPresentation(
+                    label = c.getString(R.string.notif_iqama_badge),
+                    countdown = null,
+                    prayerName = c.getString(R.string.test_iqama_title),
+                    subtitle = subtitle,
+                    fallbackTitle = fallbackTitle,
+                )
+                prayer == 5 -> SahlNotif.AlertPresentation(
+                    label = c.getString(R.string.notif_prayer_time_badge),
+                    countdown = null,
+                    prayerName = c.getString(R.string.sunrise_time),
+                    subtitle = subtitle,
+                    fallbackTitle = fallbackTitle,
+                )
+                prayer == 6 -> SahlNotif.AlertPresentation(
+                    label = c.getString(R.string.notif_prayer_time_badge),
+                    countdown = null,
+                    prayerName = c.getString(R.string.first_adhan),
+                    subtitle = subtitle,
+                    fallbackTitle = fallbackTitle,
+                )
+                prayer < 0 -> SahlNotif.AlertPresentation(
+                    label = c.getString(R.string.notif_prayer_time_badge),
+                    countdown = null,
+                    prayerName = c.getString(R.string.test_title),
+                    subtitle = subtitle,
+                    fallbackTitle = fallbackTitle,
+                )
+                else -> SahlNotif.AlertPresentation(
+                    label = c.getString(R.string.notif_prayer_time_badge),
+                    countdown = null,
+                    prayerName = Names.of(c, prayer, today),
+                    subtitle = subtitle,
+                    fallbackTitle = fallbackTitle,
+                )
+            }
+        }
+
+        fun silentNotify(ctx: Context, prayer: Int) {
+            Scheduler.ensureChannels(ctx)
+            val c = ctx.localized()
+            val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+            val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            val presentation = alertPresentation(ctx, prayer)
+            fun base(decorated: Boolean): Notification {
+                val b = Notification.Builder(ctx, "adhan_silent")
+                if (decorated) {
+                    SahlNotif.applyAmberCard(ctx, b, presentation)
+                } else {
+                    SahlNotif.apply(ctx, b)
+                        .setContentTitle(presentation.fallbackTitle)
+                        .setContentText(presentation.subtitle)
+                }
+                b.setCategory(Notification.CATEGORY_REMINDER)
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                addPostSalahAction(ctx, c, prayer, b)
+                return b.build()
+            }
+            SahlNotif.notifySafe(nm, 1000 + prayer + 1, { base(true) }, { base(false) })
         }
 
         fun postReminder(ctx: Context, kind: String) {
@@ -133,8 +232,11 @@ class AlarmReceiver : BroadcastReceiver() {
                 prayer == 6 -> c.getString(R.string.first_adhan)
                 prayer in 20..24 -> {
                     val p = prayer - 20
-                    c.getString(R.string.pre_adhan_time, Prefs(ctx).preAdhanMin(p),
-                        Names.of(c, p, java.time.LocalDate.now(Prefs(ctx).zone)))
+                    c.getString(
+                        R.string.pre_adhan_time_formatted,
+                        SahlNotif.formatMinutes(c, Prefs(ctx).preAdhanMin(p)),
+                        Names.of(c, p, java.time.LocalDate.now(Prefs(ctx).zone))
+                    )
                 }
                 prayer in 10..14 -> c.getString(R.string.iqama_time, Names.of(c, prayer - 10, java.time.LocalDate.now(Prefs(ctx).zone)))
                 else -> c.getString(R.string.time_for, Names.of(c, prayer, java.time.LocalDate.now(Prefs(ctx).zone)))
@@ -152,22 +254,26 @@ class AlarmReceiver : BroadcastReceiver() {
             if (soundKey == null && (prayer in 10..14 || Sounds.isCustom(key)) && AdhanService.start(ctx, prayer, key)) return
             Scheduler.ensureChannels(ctx, key)
             val c = ctx.localized()
+            val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
             val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-            val b = SahlNotif.apply(ctx, Notification.Builder(ctx, Scheduler.shortChannelId(ctx, key)))
-                .setContentTitle(title(ctx, prayer))
-                .setContentText(Prefs(ctx).city.let { if (Names.isArabic(c)) it.ar else it.en })
-                .setCategory(Notification.CATEGORY_REMINDER)
-                .setContentIntent(open)
-                .setAutoCancel(true)
-            if (prayer in 0..4 || prayer in 10..14) {
-                val postSalah = PendingIntent.getActivity(
-                    ctx, 12,
-                    Intent(ctx, MainActivity::class.java).putExtra("open_tab", 1).putExtra("open_adhkar", "post_salah"),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                )
-                b.addAction(Notification.Action.Builder(null, c.getString(R.string.post_salah_adhkar), postSalah).build())
+            val channelId = Scheduler.shortChannelId(ctx, key)
+            val presentation = alertPresentation(ctx, prayer)
+            fun base(decorated: Boolean): Notification {
+                val b = Notification.Builder(ctx, channelId)
+                if (decorated) {
+                    SahlNotif.applyAmberCard(ctx, b, presentation)
+                } else {
+                    SahlNotif.apply(ctx, b)
+                        .setContentTitle(presentation.fallbackTitle)
+                        .setContentText(presentation.subtitle)
+                }
+                b.setCategory(Notification.CATEGORY_REMINDER)
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                addPostSalahAction(ctx, c, prayer, b)
+                return b.build()
             }
-            ctx.getSystemService(NotificationManager::class.java).notify(1000 + prayer + 1, b.build())
+            SahlNotif.notifySafe(nm, 1000 + prayer + 1, { base(true) }, { base(false) })
         }
     }
 }
