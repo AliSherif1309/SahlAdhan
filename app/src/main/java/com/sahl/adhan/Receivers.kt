@@ -41,6 +41,7 @@ class AlarmReceiver : BroadcastReceiver() {
             val mode = intent.getIntExtra(Scheduler.EXTRA_MODE, ALERT_SHORT)
             when (mode) {
                 ALERT_FULL -> {
+                    cleanupOnAdhan(ctx, prayer)
                     val prefs = Prefs(ctx)
                     val sound = if (prayer == 0 && prefs.fajrSound != "same") prefs.fajrSound else null
                     when {
@@ -55,7 +56,10 @@ class AlarmReceiver : BroadcastReceiver() {
                         !AdhanService.start(ctx, prayer, key) -> shortAlert(ctx, prayer, key)
                     }
                 }
-                ALERT_PRE_ADHAN, ALERT_SHORT -> shortAlert(ctx, prayer)
+                ALERT_PRE_ADHAN, ALERT_SHORT -> {
+                    if (mode == ALERT_SHORT) cleanupOnAdhan(ctx, prayer)
+                    shortAlert(ctx, prayer)
+                }
             }
         }
         Scheduler.scheduleAll(ctx)
@@ -68,6 +72,33 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        internal const val PRAYER_ALERT_TIMEOUT_MS = 30 * 60_000L
+
+        internal fun notificationId(prayer: Int): Int = 1000 + prayer + 1
+
+        internal fun alertTimeoutMs(ctx: Context, prayer: Int): Long = when {
+            prayer in 20..24 -> Prefs(ctx).preAdhanMin(prayer - 20).coerceAtLeast(1) * 60_000L
+            prayer == -3 -> 60_000L
+            else -> PRAYER_ALERT_TIMEOUT_MS
+        }
+
+        internal fun cleanupOnAdhan(ctx: Context, prayer: Int) {
+            val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+            when {
+                prayer in 0..4 -> {
+                    for (p in 0..4) {
+                        nm.cancel(notificationId(20 + p))
+                        if (p != prayer) nm.cancel(notificationId(p))
+                        nm.cancel(notificationId(10 + p))
+                    }
+                }
+                prayer == -1 -> {
+                    nm.cancel(notificationId(-3))
+                    nm.cancel(notificationId(-2))
+                }
+            }
+        }
+
         fun isMutedByRinger(ctx: Context): Boolean {
             if (Prefs(ctx).opt("sound_in_silent")) return false
             val am = ctx.getSystemService(android.media.AudioManager::class.java)
@@ -171,11 +202,13 @@ class AlarmReceiver : BroadcastReceiver() {
         }
 
         fun silentNotify(ctx: Context, prayer: Int) {
+            cleanupOnAdhan(ctx, prayer)
             Scheduler.ensureChannels(ctx)
             val c = ctx.localized()
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
             val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
             val presentation = alertPresentation(ctx, prayer)
+            val timeoutMs = alertTimeoutMs(ctx, prayer)
             fun base(decorated: Boolean): Notification {
                 val b = Notification.Builder(ctx, "adhan_silent")
                 if (decorated) {
@@ -188,10 +221,11 @@ class AlarmReceiver : BroadcastReceiver() {
                 b.setCategory(Notification.CATEGORY_REMINDER)
                     .setContentIntent(open)
                     .setAutoCancel(true)
+                    .setTimeoutAfter(timeoutMs)
                 addPostSalahAction(ctx, c, prayer, b)
                 return b.build()
             }
-            SahlNotif.notifySafe(nm, 1000 + prayer + 1, { base(true) }, { base(false) })
+            SahlNotif.notifySafe(nm, notificationId(prayer), { base(true) }, { base(false) })
         }
 
         fun postReminder(ctx: Context, kind: String) {
@@ -244,6 +278,7 @@ class AlarmReceiver : BroadcastReceiver() {
         }
 
         fun shortAlert(ctx: Context, prayer: Int, soundKey: String? = null) {
+            cleanupOnAdhan(ctx, prayer)
             if (isMutedByRinger(ctx)) { silentNotify(ctx, prayer); return }
             // Your own short sound and Iqama alerts play through AdhanService so Stop / volume down / flip all work
             val key = soundKey ?: when {
@@ -258,6 +293,7 @@ class AlarmReceiver : BroadcastReceiver() {
             val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
             val channelId = Scheduler.shortChannelId(ctx, key)
             val presentation = alertPresentation(ctx, prayer)
+            val timeoutMs = alertTimeoutMs(ctx, prayer)
             fun base(decorated: Boolean): Notification {
                 val b = Notification.Builder(ctx, channelId)
                 if (decorated) {
@@ -270,10 +306,11 @@ class AlarmReceiver : BroadcastReceiver() {
                 b.setCategory(Notification.CATEGORY_REMINDER)
                     .setContentIntent(open)
                     .setAutoCancel(true)
+                    .setTimeoutAfter(timeoutMs)
                 addPostSalahAction(ctx, c, prayer, b)
                 return b.build()
             }
-            SahlNotif.notifySafe(nm, 1000 + prayer + 1, { base(true) }, { base(false) })
+            SahlNotif.notifySafe(nm, notificationId(prayer), { base(true) }, { base(false) })
         }
     }
 }

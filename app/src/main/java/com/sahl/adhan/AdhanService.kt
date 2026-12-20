@@ -410,6 +410,7 @@ class AdhanService : Service(), SensorEventListener {
         val n = runCatching { buildAdhanNotif(true) }.getOrElse { buildAdhanNotif(false) }
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(NOTIF_ID, n)
+        AlarmReceiver.cleanupOnAdhan(this, prayer)
 
         if (AlarmReceiver.isMutedByRinger(this)) {
             AlarmReceiver.silentNotify(this, prayer)

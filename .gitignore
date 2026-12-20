@@ -2,4 +2,5 @@
 app/build/
 .gradle/
 *.apk
+release_local.ps1
 
