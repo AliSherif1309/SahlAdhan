@@ -116,4 +116,78 @@ class PriorityNotificationTest {
         assertTrue(prayer.isNotBlank())
         assertTrue(sub.contains("·"))
     }
+
+    @Test
+    fun firingAdhanCancelsPreAdhanAndPreviousPrayerAlertsButPreservesBanner() {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = Prefs(app)
+        prefs.showBanner = true
+        Banner.update(app)
+
+        // Post previous-prayer (Asr = 2) Adhan & Iqama, plus Maghrib (3) Pre-Adhan
+        AlarmReceiver.silentNotify(app, 2)
+        AlarmReceiver.silentNotify(app, 12)
+        AlarmReceiver.silentNotify(app, 23)
+
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val beforeIds = nm.activeNotifications.map { it.id }.toSet()
+        assertTrue("Banner (600) should be active", 600 in beforeIds)
+        assertTrue("Asr Adhan should be active", AlarmReceiver.notificationId(2) in beforeIds)
+        assertTrue("Asr Iqama should be active", AlarmReceiver.notificationId(12) in beforeIds)
+        assertTrue("Maghrib Pre-Adhan should be active", AlarmReceiver.notificationId(23) in beforeIds)
+
+        // Fire Maghrib Adhan (3)
+        AlarmReceiver.silentNotify(app, 3)
+
+        val afterIds = nm.activeNotifications.map { it.id }.toSet()
+        assertFalse("Maghrib Pre-Adhan must be cancelled when Adhan fires", AlarmReceiver.notificationId(23) in afterIds)
+        assertFalse("Previous-prayer Adhan must be cancelled when new Adhan fires", AlarmReceiver.notificationId(2) in afterIds)
+        assertFalse("Previous-prayer Iqama must be cancelled when new Adhan fires", AlarmReceiver.notificationId(12) in afterIds)
+        assertTrue("Maghrib Adhan should be active", AlarmReceiver.notificationId(3) in afterIds)
+        assertTrue("Persistent countdown banner (600) must never be cancelled", 600 in afterIds)
+    }
+
+    @Test
+    fun iqamaNotificationStaysVisibleWith30MinuteAutoDismissTimeoutAndPreservesBanner() {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = Prefs(app)
+        prefs.showBanner = true
+        Banner.update(app)
+
+        AlarmReceiver.silentNotify(app, 13) // Maghrib Iqama
+
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val iqamaNotif = nm.activeNotifications.firstOrNull { it.id == AlarmReceiver.notificationId(13) }?.notification
+        assertNotNull("Iqama notification should remain visible when fired", iqamaNotif)
+        assertEquals(
+            "Iqama notification must use the 30-minute auto-dismiss timeout",
+            AlarmReceiver.PRAYER_ALERT_TIMEOUT_MS,
+            iqamaNotif!!.timeoutAfter,
+        )
+        assertTrue("Iqama timeout must be positive", iqamaNotif.timeoutAfter > 0L)
+        assertTrue("Persistent countdown banner (600) must remain active", nm.activeNotifications.any { it.id == 600 })
+    }
+
+    @Test
+    fun adhanAndPreAdhanNotificationsSetPositiveAutoDismissTimeouts() {
+        val app = RuntimeEnvironment.getApplication()
+        val nm = app.getSystemService(NotificationManager::class.java)
+
+        AlarmReceiver.silentNotify(app, 23) // Pre-Adhan Maghrib
+        val preAdhan = nm.activeNotifications.firstOrNull { it.id == AlarmReceiver.notificationId(23) }?.notification
+        assertNotNull(preAdhan)
+        assertEquals(Prefs(app).preAdhanMin(3).coerceAtLeast(1) * 60_000L, preAdhan!!.timeoutAfter)
+
+        AlarmReceiver.shortAlert(app, 13, "chime_soft") // Iqama shortAlert path
+        val iqamaShort = nm.activeNotifications.firstOrNull { it.id == AlarmReceiver.notificationId(13) }?.notification
+        assertNotNull(iqamaShort)
+        assertEquals(AlarmReceiver.PRAYER_ALERT_TIMEOUT_MS, iqamaShort!!.timeoutAfter)
+
+        AlarmReceiver.shortAlert(app, 3, "chime_soft") // Adhan shortAlert path
+        val adhanShort = nm.activeNotifications.firstOrNull { it.id == AlarmReceiver.notificationId(3) }?.notification
+        assertNotNull(adhanShort)
+        assertEquals(AlarmReceiver.PRAYER_ALERT_TIMEOUT_MS, adhanShort!!.timeoutAfter)
+        assertFalse("Pre-Adhan must be cancelled on Adhan shortAlert", nm.activeNotifications.any { it.id == AlarmReceiver.notificationId(23) })
+        assertFalse("Lingering Iqama must be cancelled on Adhan shortAlert", nm.activeNotifications.any { it.id == AlarmReceiver.notificationId(13) })
+    }
 }
