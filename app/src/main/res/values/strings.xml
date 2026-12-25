@@ -232,6 +232,8 @@
     <string name="union_short_label">Adhan</string>
     <string name="union_title">Sahl Union</string>
     <string name="union_downloading">Downloading Sahl %1$s...</string>
+    <string name="gentle_remembrance_title">Gentle Remembrance (Sahl Union)</string>
+    <string name="gentle_remembrance_subtitle">Share prayer times &amp; quiet periods privately with Sahl apps</string>
     <string name="notif_prayer_approaching">Prayer Approaching</string>
     <string name="notif_iqama_badge">Iqama Time</string>
     <string name="notif_prayer_time_badge">Prayer Time</string>

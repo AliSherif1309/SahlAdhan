@@ -307,6 +307,7 @@ object SahlUi {
         label: String,
         checked: Boolean,
         textSizeSp: Float = 14.5f,
+        subtitle: String? = null,
         onToggle: (Boolean) -> Unit,
     ) : LinearLayout(ctx) {
         private val pill: SahlPillToggle
@@ -334,13 +335,25 @@ object SahlUi {
                 cornerRadiusPx = dpf(ctx, 12f),
             )
 
-            val tv = text(ctx, label, textSizeSp, ctx.getColor(R.color.text), false).apply {
-                layoutParams = LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(ctx, 12f)
+            val labelView: View = if (subtitle.isNullOrBlank()) {
+                text(ctx, label, textSizeSp, ctx.getColor(R.color.text), false)
+            } else {
+                LinearLayout(ctx).apply {
+                    orientation = VERTICAL
+                    addView(text(ctx, label, textSizeSp, ctx.getColor(R.color.text), false))
+                    addView(
+                        text(ctx, subtitle, 12f, ctx.getColor(R.color.sub), false).apply {
+                            setPadding(0, dp(ctx, 2f), 0, 0)
+                            setLineSpacing(0f, 1.2f)
+                        },
+                    )
                 }
             }
+            labelView.layoutParams = LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(ctx, 12f)
+            }
             pill = SahlPillToggle(ctx, checked)
-            addView(tv)
+            addView(labelView)
             addView(pill, LayoutParams(dp(ctx, 48f), dp(ctx, 28f)))
 
             setOnClickListener {

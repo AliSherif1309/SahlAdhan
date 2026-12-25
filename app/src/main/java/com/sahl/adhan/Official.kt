@@ -180,7 +180,7 @@ object Official {
             if (!force && p.getString("qch_last", "") == LocalDate.now(QATAR).toString()) { done?.invoke(true); return }
             Thread {
                 val ok = fetchQch(app)
-                if (ok) { Scheduler.scheduleAll(app); Widgets.updateAll(app) }
+                if (ok) { Scheduler.scheduleAll(app); Widgets.updateAll(app); SahlPrayerStateProvider.notifyStateChanged(app) }
                 done?.invoke(ok)
             }.start()
         } else {
@@ -199,7 +199,7 @@ object Official {
             }
             Thread {
                 val ok = fetchAlAdhan(app, c, m, prefs.hanafi, today, updateTzFromMeta)
-                if (ok) { Scheduler.scheduleAll(app); Widgets.updateAll(app) }
+                if (ok) { Scheduler.scheduleAll(app); Widgets.updateAll(app); SahlPrayerStateProvider.notifyStateChanged(app) }
                 done?.invoke(ok)
             }.start()
         }

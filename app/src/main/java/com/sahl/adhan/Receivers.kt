@@ -64,6 +64,7 @@ class AlarmReceiver : BroadcastReceiver() {
         }
         Scheduler.scheduleAll(ctx)
         Widgets.updateAll(ctx)
+        SahlPrayerStateProvider.notifyStateChanged(ctx)
         Updater.dailyCheck(ctx)
         Official.syncIfNeeded(ctx)   // once a day: fetch the official Qatar Calendar times
         AutoLocation.syncPassiveRegistration(ctx)
@@ -320,6 +321,7 @@ class SystemReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         Scheduler.scheduleAll(ctx)
         Widgets.updateAll(ctx)
+        SahlPrayerStateProvider.notifyStateChanged(ctx)
         if (intent.action == android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) return
         Official.syncIfNeeded(ctx)
         AutoLocation.syncPassiveRegistration(ctx)

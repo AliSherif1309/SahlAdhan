@@ -370,6 +370,7 @@ object AutoLocation {
                 Official.syncIfNeeded(app, force = true) { onUpdated?.invoke() }
                 Scheduler.scheduleAll(app)
                 Widgets.updateAll(app)
+                SahlPrayerStateProvider.notifyStateChanged(app)
 
                 if (!silent) {
                     val p = app.getSharedPreferences("sahl", Context.MODE_PRIVATE)

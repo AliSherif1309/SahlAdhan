@@ -78,6 +78,11 @@ class Prefs(ctx: Context) {
 
     var showBanner: Boolean get() = p.getBoolean("banner", true); set(v) = p.edit().putBoolean("banner", v).apply()
 
+    /** Share prayer state & quiet periods locally with sister Sahl Union apps (default ON) */
+    var gentleRemembranceEnabled: Boolean
+        get() = opt("gentle_remembrance")
+        set(v) = setOpt("gentle_remembrance", v)
+
     /** Widget / banner display options (key → default) */
     fun opt(key: String) = p.getBoolean("opt_$key", Options.defaults[key] ?: true)
     fun setOpt(key: String, v: Boolean) = p.edit().putBoolean("opt_$key", v).apply()
@@ -308,5 +313,6 @@ object Options {
         "suhoor_alert" to false, "tahajjud_alert" to false, "adhkar_morning" to false, "adhkar_evening" to false,
         "fast_mon_thu" to false, "fast_white_days" to false, "sunnah_expanded" to true,
         "since" to true, "pre_adhan" to false, "iqama" to false, "hijri" to true, "date" to false, "city" to false, "countdown" to true,
-        "sunrise" to true, "qibla" to true, "refresh_loc" to true, "b_times" to true, "b_hijri" to true, "b_after" to true)
+        "sunrise" to true, "qibla" to true, "refresh_loc" to true, "b_times" to true, "b_hijri" to true, "b_after" to true,
+        "gentle_remembrance" to true)
 }
