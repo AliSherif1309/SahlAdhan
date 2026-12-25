@@ -7,7 +7,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
+import java.time.Duration
 import java.time.ZonedDateTime
+import java.util.Locale
 
 /**
  * Persistent "next prayer" banner: an emerald-and-gold card.
@@ -42,6 +44,7 @@ object Banner {
     private fun updatePlain(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         val prefs = Prefs(ctx)
+        Widgets.arabicNumerals = prefs.useArabicNumerals
         if (!prefs.showBanner || !nm.areNotificationsEnabled()) { nm.cancel(ID); return }
         val c = ctx.localized()
         ensureChannel(nm, c)
@@ -68,9 +71,25 @@ object Banner {
         return (((nowMs - startMs) * 100L) / (endMs - startMs)).toInt().coerceIn(2, 98)
     }
 
+    internal fun formatCountdown(target: ZonedDateTime, now: ZonedDateTime, since: Boolean, useArabicIndic: Boolean): String {
+        val totalSec = if (since) {
+            Duration.between(target, now).seconds.coerceAtLeast(0L)
+        } else {
+            Duration.between(now, target).seconds.coerceAtLeast(0L)
+        }
+        val h = totalSec / 3600L
+        val m = (totalSec % 3600L) / 60L
+        val s = totalSec % 60L
+        val raw = if (h > 0) String.format(Locale.ENGLISH, "%d:%02d:%02d", h, m, s)
+        else String.format(Locale.ENGLISH, "%d:%02d", m, s)
+        return NumeralFormatter.formatDigits(raw, useArabicIndic)
+    }
+
     private fun updateFancy(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         val prefs = Prefs(ctx)
+        val useArabic = prefs.useArabicNumerals
+        Widgets.arabicNumerals = useArabic
         if (!prefs.showBanner || !nm.areNotificationsEnabled()) { nm.cancel(ID); return }
         val c = ctx.localized()
         ensureChannel(nm, c)
@@ -132,31 +151,43 @@ object Banner {
         }.joinToString("  ·  ")
 
         val density = ctx.resources.displayMetrics.density
-        val pillPadH = (9 * density).toInt()
-        val pillPadV = (2 * density).toInt()
+        val pillPadH = (10 * density).toInt()
+        val pillPadV = (3 * density).toInt()
+        val pillMinW = (56 * density).toInt()
+        val countdownStr = formatCountdown(s.time, now, s.since, useArabic)
 
         fun fill(v: RemoteViews, big: Boolean) {
             // Name pill on the reading side, crisp adhan time on the opposite side
             val label = c.getString(if (s.since) R.string.since_short else R.string.remaining_short)
-            val time = Widgets.fmt(s.time)
+            val time = Widgets.fmt(s.time, useArabic)
             val nameId = if (ar) R.id.b_right else R.id.b_left
             val timeId = if (ar) R.id.b_left else R.id.b_right
 
             v.setTextViewText(nameId, name)
             v.setInt(nameId, "setBackgroundResource", R.drawable.bg_banner_prayer_pill)
             v.setViewPadding(nameId, pillPadH, pillPadV, pillPadH, pillPadV)
+            v.setInt(nameId, "setMinWidth", pillMinW)
             v.setTextColor(nameId, GOLD)
 
             v.setTextViewText(timeId, time)
             v.setInt(timeId, "setBackgroundResource", R.drawable.pill_none)
             v.setViewPadding(timeId, 0, 0, 0, 0)
+            v.setInt(timeId, "setMinWidth", 0)
             v.setTextColor(timeId, SOFT_WHITE)
 
             v.setTextViewText(R.id.b_lab_r, if (ar) label else "")
             v.setTextViewText(R.id.b_lab_l, if (ar) "" else label)
             v.setViewVisibility(R.id.b_lab_r, if (ar) android.view.View.VISIBLE else android.view.View.GONE)
             v.setViewVisibility(R.id.b_lab_l, if (ar) android.view.View.GONE else android.view.View.VISIBLE)
-            Widgets.countdown(v, R.id.b_timer, s.time, s.since)
+            if (useArabic) {
+                v.setViewVisibility(R.id.b_timer, android.view.View.GONE)
+                v.setViewVisibility(R.id.b_timer_ar, android.view.View.VISIBLE)
+                v.setTextViewText(R.id.b_timer_ar, countdownStr)
+            } else {
+                v.setViewVisibility(R.id.b_timer, android.view.View.VISIBLE)
+                v.setViewVisibility(R.id.b_timer_ar, android.view.View.GONE)
+                Widgets.countdown(v, R.id.b_timer, s.time, s.since)
+            }
 
             val activeProg = if (ar) R.id.b_prog_rtl else R.id.b_prog_ltr
             val inactiveProg = if (ar) R.id.b_prog_ltr else R.id.b_prog_rtl

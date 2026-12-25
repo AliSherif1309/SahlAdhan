@@ -20,7 +20,10 @@ const val ALERT_PRE_ADHAN = 4
 
 class Prefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("sahl", Context.MODE_PRIVATE)
-    init { Widgets.h24 = p.getBoolean("h24", false) }
+    init {
+        Widgets.h24 = p.getBoolean("h24", false)
+        Widgets.arabicNumerals = useArabicNumerals
+    }
 
     /** 24-hour clock */
     var h24: Boolean get() = p.getBoolean("h24", false); set(v) { p.edit().putBoolean("h24", v).apply(); Widgets.h24 = v }
@@ -54,7 +57,26 @@ class Prefs(ctx: Context) {
     var methodIndex: Int get() = p.getInt("method", 0); set(v) = p.edit().putInt("method", v).apply()
     var hanafi: Boolean get() = p.getBoolean("hanafi", false); set(v) = p.edit().putBoolean("hanafi", v).apply()
     /** "system", "ar" or "en" */
-    var lang: String get() = p.getString("lang", "ar") ?: "ar"; set(v) = p.edit().putString("lang", v).apply()
+    var lang: String
+        get() = p.getString("lang", "ar") ?: "ar"
+        set(v) {
+            p.edit().putString("lang", v).apply()
+            Widgets.arabicNumerals = useArabicNumerals
+        }
+    /** "ar" (Eastern ١٢٣), "en" (Western 123), or null (auto from language) */
+    var numeralStyle: String?
+        get() = p.getString("numeral_style", null)
+        set(v) {
+            if (v == null) p.edit().remove("numeral_style").apply()
+            else p.edit().putString("numeral_style", v).apply()
+            Widgets.arabicNumerals = useArabicNumerals
+        }
+    /** Effective numeral style: explicit override if set, otherwise ١٢٣ for Arabic and 123 for English. */
+    val useArabicNumerals: Boolean
+        get() {
+            val effectiveLang = if (lang == "system") Locale.getDefault().language else lang
+            return NumeralFormatter.resolveArabicIndic(numeralStyle, effectiveLang)
+        }
     var fullSound: String get() = p.getString("fullSound", "adhan_beautiful") ?: "adhan_beautiful"; set(v) = p.edit().putString("fullSound", v).apply()
     var fajrSound: String get() = p.getString("fajrSound", "same") ?: "same"; set(v) = p.edit().putString("fajrSound", v).apply()
     var shortSound: String get() = p.getString("shortSound", "takbir") ?: "takbir"; set(v) = p.edit().putString("shortSound", v).apply()

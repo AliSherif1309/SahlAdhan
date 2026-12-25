@@ -73,4 +73,38 @@ class BannerTest {
         assertEquals(View.GONE, big.findViewById<View>(R.id.b_prog_rtl).visibility)
         assertTrue(big.findViewById<TextView>(R.id.b_left).text.isNotEmpty())
     }
+
+    @Test
+    fun bannerUpdate_respectsNumeralStyleAndPillDoesNotEllipsize() {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = Prefs(app)
+        prefs.lang = "ar"
+        prefs.showBanner = true
+
+        // Eastern Arabic-Indic numerals
+        prefs.numeralStyle = NumeralFormatter.STYLE_ARABIC
+        Banner.update(app)
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val arNotif = nm.activeNotifications.firstOrNull { it.id == 600 }?.notification!!
+        val arBig = arNotif.bigContentView.apply(app, FrameLayout(app))
+        val pill = arBig.findViewById<TextView>(R.id.b_right)
+        assertEquals(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, pill.layoutParams.width)
+        assertEquals(null, pill.ellipsize)
+        assertEquals(View.VISIBLE, arBig.findViewById<View>(R.id.b_timer_ar).visibility)
+        assertEquals(View.GONE, arBig.findViewById<View>(R.id.b_timer).visibility)
+        val arTime = arBig.findViewById<TextView>(R.id.b_left).text.toString()
+        assertTrue("Expected Eastern digits in time: $arTime", arTime.any { it in '٠'..'٩' })
+        assertTrue("No ASCII digits in time: $arTime", arTime.none { it in '0'..'9' })
+
+        // Override to Western numerals while keeping Arabic language
+        prefs.numeralStyle = NumeralFormatter.STYLE_WESTERN
+        Banner.update(app)
+        val enNotif = nm.activeNotifications.firstOrNull { it.id == 600 }?.notification!!
+        val enBig = enNotif.bigContentView.apply(app, FrameLayout(app))
+        assertEquals(View.VISIBLE, enBig.findViewById<View>(R.id.b_timer).visibility)
+        assertEquals(View.GONE, enBig.findViewById<View>(R.id.b_timer_ar).visibility)
+        val westTime = enBig.findViewById<TextView>(R.id.b_left).text.toString()
+        assertTrue("Expected ASCII digits in time: $westTime", westTime.any { it in '0'..'9' })
+        assertTrue("No Eastern digits in time: $westTime", westTime.none { it in '٠'..'٩' })
+    }
 }

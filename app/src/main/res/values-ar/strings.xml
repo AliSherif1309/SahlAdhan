@@ -34,6 +34,9 @@
     <string name="remaining">المتبقي حتى %1$s</string>
     <string name="language">اللغة</string>
     <string name="lang_system">لغة الهاتف</string>
+    <string name="numeral_style">شكل الأرقام</string>
+    <string name="numerals_arabic">١٢٣</string>
+    <string name="numerals_western">123</string>
     <string name="sound_full">صوت الأذان الكامل</string>
     <string name="sound_short">صوت التنبيه القصير</string>
     <string name="preview">تشغيل</string>

@@ -50,9 +50,12 @@ object CalendarTab {
             },
             LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt()),
         )
-        val monthTitle = month.atDay(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", loc))
+        val useArabic = prefs.useArabicNumerals
+        Widgets.arabicNumerals = useArabic
+        fun fmtNum(s: String) = NumeralFormatter.formatDigits(s, useArabic)
+        val monthTitle = fmtNum(month.atDay(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", loc)))
         val hStart = prefs.hijriDate(month.atDay(1)).format(DateTimeFormatter.ofPattern("MMMM", loc))
-        val hEnd = prefs.hijriDate(month.atEndOfMonth()).format(DateTimeFormatter.ofPattern("MMMM yyyy", loc))
+        val hEnd = fmtNum(prefs.hijriDate(month.atEndOfMonth()).format(DateTimeFormatter.ofPattern("MMMM yyyy", loc)))
         val hRange = if (hStart == hEnd.substringBefore(" ")) hEnd else "$hStart – $hEnd"
         nav.addView(LinearLayout(act).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
@@ -89,7 +92,7 @@ object CalendarTab {
                 hm == 1 && hday == 10 -> act.getString(R.string.occ_ashura)
                 else -> null
             }
-            if (tag != null) occasions += "${d.dayOfMonth}: $tag"
+            if (tag != null) occasions += fmtNum("${d.dayOfMonth}: $tag")
         }
         if (occasions.isNotEmpty()) {
             navCard.addView(txt(occasions.joinToString(" · "), 12f, c(R.color.gold), true).apply {
@@ -139,7 +142,7 @@ object CalendarTab {
             val dayCell = LinearLayout(act).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                addView(txt("${d.dayOfMonth}/$hDay", 11f, dayCol, isToday || isWhite).apply {
+                addView(txt(fmtNum("${d.dayOfMonth}/$hDay"), 11f, dayCol, isToday || isWhite).apply {
                     gravity = Gravity.CENTER; maxLines = 1
                 })
                 if (isWhite) {
@@ -154,7 +157,7 @@ object CalendarTab {
             }
             row.addView(dayCell, LinearLayout.LayoutParams(0, -2, 1.3f))
             for (k in 0..5) {
-                row.addView(txt(Widgets.fmt(times[k]), 11f, if (isToday) c(R.color.emerald) else c(R.color.text), isToday).apply {
+                row.addView(txt(Widgets.fmt(times[k], useArabic), 11f, if (isToday) c(R.color.emerald) else c(R.color.text), isToday).apply {
                     gravity = Gravity.CENTER; maxLines = 1
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
@@ -164,16 +167,18 @@ object CalendarTab {
 
     private fun shareMonth(act: Activity, prefs: Prefs, month: YearMonth) {
         val loc = act.resources.configuration.locales[0]
+        val useArabic = prefs.useArabicNumerals
+        fun fmtNum(s: String) = NumeralFormatter.formatDigits(s, useArabic)
         val cityName = prefs.city.let { if (Names.isArabic(act)) it.ar else it.en }
         val sb = StringBuilder()
         sb.append(act.getString(R.string.app_name)).append(" — ").append(cityName).append(" — ")
-            .append(month.atDay(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", loc))).append("\n\n")
+            .append(fmtNum(month.atDay(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", loc)))).append("\n\n")
         for (dom in 1..month.lengthOfMonth()) {
             val d = month.atDay(dom)
             val t = prefs.times(d)
             val h = prefs.hijriDate(d).get(ChronoField.DAY_OF_MONTH)
-            sb.append(String.format("%02d (%02d)  ", dom, h))
-                .append(t.joinToString("  ") { Widgets.fmt(it) })
+            sb.append(fmtNum(String.format("%02d (%02d)  ", dom, h)))
+                .append(t.joinToString("  ") { Widgets.fmt(it, useArabic) })
                 .append("\n")
         }
         act.startActivity(Intent.createChooser(
