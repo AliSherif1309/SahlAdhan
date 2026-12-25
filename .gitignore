@@ -2,5 +2,6 @@
 app/build/
 .gradle/
 *.apk
+SHA256SUMS.txt
 release_local.ps1
 
