@@ -241,4 +241,14 @@
     <string name="notif_iqama_badge">حان وقت الإقامة</string>
     <string name="notif_prayer_time_badge">حان وقت الصلاة</string>
     <string name="pre_adhan_time_formatted">المتبقي حتى %2$s: %1$s</string>
+    <string name="android_auto_alerts">تنبيهات أندرويد أوتو</string>
+    <string name="android_auto_alerts_sub">إظهار تنبيهات الصلاة وما قبل الأذان على شاشة السيارة</string>
+    <string name="test_car_alert">تجربة إشعار السيارة</string>
+    <string name="test_car_alert_sent">تم إرسال إشعار السيارة التجريبي</string>
+    <string name="android_auto_disabled_hint">فعّل تنبيهات أندرويد أوتو أولًا</string>
+    <string name="car_alerts_channel">تنبيهات الصلاة لأندرويد أوتو</string>
+    <string name="car_time_for_now">حان الآن وقت صلاة %1$s</string>
+    <string name="car_action_mark_read">تمت القراءة</string>
+    <string name="car_action_reply">رد</string>
+    <string name="car_reply_hint">إرسال رد</string>
 </resources>

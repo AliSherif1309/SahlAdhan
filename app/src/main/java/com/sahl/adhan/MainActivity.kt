@@ -1034,6 +1034,27 @@ class MainActivity : Activity() {
         aCard.addView(SahlUi.pillButton(this, getString(R.string.test_short), compact = true) { test(ALERT_SHORT) }, testLp())
         if (prefs.opt("pre_adhan")) aCard.addView(SahlUi.pillButton(this, getString(R.string.test_pre_adhan), compact = true) { test(ALERT_PRE_ADHAN) }, testLp())
         if (prefs.opt("iqama")) aCard.addView(SahlUi.pillButton(this, getString(R.string.test_iqama), compact = true) { test(ALERT_IQAMA) }, testLp())
+        aCard.addView(
+            SahlUi.SahlToggleRow(
+                ctx = this,
+                label = getString(R.string.android_auto_alerts),
+                checked = prefs.androidAutoAlerts,
+                textSizeSp = 15f,
+                subtitle = getString(R.string.android_auto_alerts_sub),
+            ) { on ->
+                prefs.androidAutoAlerts = on
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() },
+        )
+        aCard.addView(SahlUi.pillButton(this, getString(R.string.test_car_alert), compact = true) {
+            if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+                askNotif()
+            } else if (AlarmReceiver.postCarTestAlert(this)) {
+                Toast.makeText(this, getString(R.string.test_car_alert_sent), Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, getString(R.string.android_auto_disabled_hint), Toast.LENGTH_SHORT).show()
+            }
+        }, testLp())
 
         // 4. Mosque Quiet Mode (Auto-DND)
         val dndCard = card()

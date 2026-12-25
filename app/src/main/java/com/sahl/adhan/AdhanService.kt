@@ -411,6 +411,11 @@ class AdhanService : Service(), SensorEventListener {
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         else startForeground(NOTIF_ID, n)
         AlarmReceiver.cleanupOnAdhan(this, prayer)
+        if (CarNotifications.isEligibleAlertPrayer(prayer) &&
+            CarNotifications.shouldUseCarMessagingStyle(Prefs(this).androidAutoAlerts, CarConnectionDetector.isCarConnected(this))
+        ) {
+            CarNotifications.postAlert(this, prayer, AlarmReceiver.notificationId(prayer), AlarmReceiver.alertTimeoutMs(this, prayer))
+        }
 
         if (AlarmReceiver.isMutedByRinger(this)) {
             AlarmReceiver.silentNotify(this, prayer)
