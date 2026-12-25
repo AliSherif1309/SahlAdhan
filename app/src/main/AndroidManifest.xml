@@ -3,6 +3,8 @@
     <!-- Sahl Union: shared with every Sahl app signed with the same key -->
     <permission android:name="com.sahl.permission.UNION" android:label="Sahl apps" android:protectionLevel="signature" />
     <uses-permission android:name="com.sahl.permission.UNION" />
+    <permission android:name="com.sahl.permission.UNION_READ" android:label="Sahl Union read" android:protectionLevel="signature" />
+    <uses-permission android:name="com.sahl.permission.UNION_READ" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -84,9 +86,20 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_wide_info" />
         </receiver>
-        <!-- Sahl Union: prayer times for Sahl Phone (prayer-time silence) -->
-        <provider android:name=".UnionProvider" android:authorities="com.sahl.adhan.union"
-            android:exported="true" android:readPermission="com.sahl.permission.UNION" />
+        <!-- Sahl Union: prayer state, prayer times, and location for sister Sahl apps -->
+        <provider
+            android:name=".SahlPrayerStateProvider"
+            android:authorities="com.sahl.adhan.union"
+            android:exported="true"
+            android:readPermission="com.sahl.permission.UNION_READ"
+            android:writePermission="com.sahl.permission.UNION_READ">
+            <path-permission
+                android:path="/prayers"
+                android:readPermission="com.sahl.permission.UNION" />
+            <path-permission
+                android:path="/location"
+                android:readPermission="com.sahl.permission.UNION" />
+        </provider>
         <activity android:name=".SahlCrashActivity" android:exported="false" android:process=":crash" />
     </application>
 </manifest>

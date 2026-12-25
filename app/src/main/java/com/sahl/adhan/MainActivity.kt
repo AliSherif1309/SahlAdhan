@@ -468,7 +468,13 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun refreshAll() { prefsRev++; heroCache = null; Scheduler.scheduleAll(this); Widgets.updateAll(this); render() }
+    private fun refreshAll() {
+        prefsRev++; heroCache = null
+        Scheduler.scheduleAll(this)
+        Widgets.updateAll(this)
+        SahlPrayerStateProvider.notifyStateChanged(this)
+        render()
+    }
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -774,6 +780,7 @@ class MainActivity : Activity() {
         Banner.update(ctx)
         Widgets.updateAll(ctx)
         AutoLocation.syncPassiveRegistration(ctx)
+        SahlPrayerStateProvider.notifyStateChanged(ctx)
         if (isDestroyed || isFinishing) return
         if (prefs.lang != previousLanguage) recreate() else render()
     }
@@ -1101,6 +1108,19 @@ class MainActivity : Activity() {
         )
         val uCard = card()
         uCard.addView(text(getString(R.string.union_title), 13f, goldHdr, true))
+        uCard.addView(
+            SahlUi.SahlToggleRow(
+                ctx = this,
+                label = getString(R.string.gentle_remembrance_title),
+                checked = prefs.gentleRemembranceEnabled,
+                textSizeSp = 14.5f,
+                subtitle = getString(R.string.gentle_remembrance_subtitle),
+            ) { on ->
+                prefs.gentleRemembranceEnabled = on
+                SahlPrayerStateProvider.notifyStateChanged(this@MainActivity)
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = (6 * dp).toInt() },
+        )
         uCard.addView(SahlUnionApps.strip(this, c(R.color.sub)))
     }
 
