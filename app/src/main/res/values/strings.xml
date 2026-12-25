@@ -241,4 +241,14 @@
     <string name="notif_iqama_badge">Iqama Time</string>
     <string name="notif_prayer_time_badge">Prayer Time</string>
     <string name="pre_adhan_time_formatted">%1$s until %2$s</string>
+    <string name="android_auto_alerts">Android Auto alerts</string>
+    <string name="android_auto_alerts_sub">Show prayer &amp; pre-adhan alerts on your car screen</string>
+    <string name="test_car_alert">Test Car Alert</string>
+    <string name="test_car_alert_sent">Car test alert sent</string>
+    <string name="android_auto_disabled_hint">Enable Android Auto alerts first</string>
+    <string name="car_alerts_channel">Android Auto prayer alerts</string>
+    <string name="car_time_for_now">Time for %1$s prayer</string>
+    <string name="car_action_mark_read">Dismiss</string>
+    <string name="car_action_reply">Reply</string>
+    <string name="car_reply_hint">Send acknowledgement</string>
 </resources>

@@ -223,5 +223,6 @@ object Scheduler {
             enableVibration(true)
         }
         nm.createNotificationChannel(short)
+        CarNotifications.ensureChannel(ctx, key)
     }
 }

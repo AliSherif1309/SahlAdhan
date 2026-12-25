@@ -58,8 +58,11 @@
             <meta-data android:name="com.sahl.union.order" android:value="50" />
         </activity>
 
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+
         <activity android:name=".RuqyahActivity" android:exported="false" android:label="@string/ruqyah" />
         <receiver android:name=".AlarmReceiver" android:exported="false" />
+        <receiver android:name=".CarAlertReceiver" android:exported="false" />
         <receiver android:name=".LocationReceiver" android:exported="false" />
         <service android:name=".AdhanService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".KhatmahWidget" android:exported="false" android:label="@string/widget_khatmah">

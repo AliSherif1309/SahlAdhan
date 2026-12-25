@@ -206,6 +206,13 @@ class AlarmReceiver : BroadcastReceiver() {
         fun silentNotify(ctx: Context, prayer: Int) {
             cleanupOnAdhan(ctx, prayer)
             Scheduler.ensureChannels(ctx)
+            val prefs = Prefs(ctx)
+            if (CarNotifications.isEligibleAlertPrayer(prayer) &&
+                CarNotifications.shouldUseCarMessagingStyle(prefs.androidAutoAlerts, CarConnectionDetector.isCarConnected(ctx)) &&
+                CarNotifications.postAlert(ctx, prayer, notificationId(prayer), alertTimeoutMs(ctx, prayer))
+            ) {
+                return
+            }
             val c = ctx.localized()
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
             val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -289,6 +296,13 @@ class AlarmReceiver : BroadcastReceiver() {
                 else -> Prefs(ctx).shortSound
             }
             if (soundKey == null && (prayer in 10..14 || Sounds.isCustom(key)) && AdhanService.start(ctx, prayer, key)) return
+            val prefs = Prefs(ctx)
+            if (CarNotifications.isEligibleAlertPrayer(prayer) &&
+                CarNotifications.shouldUseCarMessagingStyle(prefs.androidAutoAlerts, CarConnectionDetector.isCarConnected(ctx)) &&
+                CarNotifications.postAlert(ctx, prayer, notificationId(prayer), alertTimeoutMs(ctx, prayer), key)
+            ) {
+                return
+            }
             Scheduler.ensureChannels(ctx, key)
             val c = ctx.localized()
             val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
@@ -313,6 +327,20 @@ class AlarmReceiver : BroadcastReceiver() {
                 return b.build()
             }
             SahlNotif.notifySafe(nm, notificationId(prayer), { base(true) }, { base(false) })
+        }
+
+        fun postCarTestAlert(ctx: Context): Boolean {
+            val prefs = Prefs(ctx)
+            if (!CarNotifications.shouldUseCarMessagingStyle(prefs.androidAutoAlerts, CarConnectionDetector.isCarConnected(ctx), forceCar = true)) {
+                return false
+            }
+            return CarNotifications.postAlert(
+                ctx = ctx,
+                prayer = -1,
+                notifId = notificationId(-1),
+                timeoutMs = PRAYER_ALERT_TIMEOUT_MS,
+                soundKey = prefs.shortSound,
+            )
         }
     }
 }

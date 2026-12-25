@@ -105,6 +105,11 @@ class Prefs(ctx: Context) {
         get() = opt("gentle_remembrance")
         set(v) = setOpt("gentle_remembrance", v)
 
+    /** Show active prayer-time & pre-adhan alerts on Android Auto (default ON) */
+    var androidAutoAlerts: Boolean
+        get() = opt("android_auto_alerts")
+        set(v) = setOpt("android_auto_alerts", v)
+
     /** Widget / banner display options (key → default) */
     fun opt(key: String) = p.getBoolean("opt_$key", Options.defaults[key] ?: true)
     fun setOpt(key: String, v: Boolean) = p.edit().putBoolean("opt_$key", v).apply()
@@ -336,5 +341,5 @@ object Options {
         "fast_mon_thu" to false, "fast_white_days" to false, "sunnah_expanded" to true,
         "since" to true, "pre_adhan" to false, "iqama" to false, "hijri" to true, "date" to false, "city" to false, "countdown" to true,
         "sunrise" to true, "qibla" to true, "refresh_loc" to true, "b_times" to true, "b_hijri" to true, "b_after" to true,
-        "gentle_remembrance" to true)
+        "gentle_remembrance" to true, "android_auto_alerts" to true)
 }
