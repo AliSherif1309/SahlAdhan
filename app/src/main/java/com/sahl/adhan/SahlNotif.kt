@@ -29,8 +29,10 @@ internal object SahlNotif {
         else -> "$minutes دقيقة"
     }
 
-    fun formatMinutes(c: Context, minutes: Int): String =
-        if (Names.isArabic(c)) formatArabicMinutes(minutes) else "$minutes min"
+    fun formatMinutes(c: Context, minutes: Int): String {
+        val raw = if (Names.isArabic(c)) formatArabicMinutes(minutes) else "$minutes min"
+        return NumeralFormatter.formatDigits(raw, Prefs(c).useArabicNumerals)
+    }
 
     fun applyAmberCard(
         ctx: Context,

@@ -148,16 +148,19 @@ object AdhkarTab {
         readerCard.addView(metaTxt)
         readerCard.addView(countBtn, LinearLayout.LayoutParams(-1, -2))
 
+        val useArabic = Prefs(act).useArabicNumerals
+        fun fmtNum(s: String) = NumeralFormatter.formatDigits(s, useArabic)
+
         fun showCard() {
             val item = list[pos]
             left = item.times
             dhikrTxt.text = item.text
             metaTxt.text = item.source
-            progressTxt.text = "${pos + 1} / ${list.size}"
+            progressTxt.text = fmtNum("${pos + 1} / ${list.size}")
             bar.progress = pos + 1
             SahlUi.setPillButtonText(
                 countBtn,
-                if (left > 1) act.getString(R.string.remaining_times, left) else act.getString(R.string.done_next),
+                if (left > 1) fmtNum(act.getString(R.string.remaining_times, left)) else act.getString(R.string.done_next),
             )
             p.edit().putInt(posKey, pos).apply()
         }
@@ -173,7 +176,7 @@ object AdhkarTab {
                 vibrateTick(act)
                 SahlUi.setPillButtonText(
                     countBtn,
-                    if (left > 1) act.getString(R.string.remaining_times, left) else act.getString(R.string.done_next),
+                    if (left > 1) fmtNum(act.getString(R.string.remaining_times, left)) else act.getString(R.string.done_next),
                 )
             } else {
                 vibrateMilestone(act)
@@ -214,8 +217,11 @@ object AdhkarTab {
         var count = p.getInt("tasbih_count", 0)
         var total = p.getInt("tasbih_total", 0)
 
+        val useArabic = Prefs(act).useArabicNumerals
+        fun fmtNum(s: String) = NumeralFormatter.formatDigits(s, useArabic)
+
         card.gravity = Gravity.CENTER_HORIZONTAL
-        val modeLabels = listOf("33 · 33 · 34", "33", "100", act.getString(R.string.tasbih_free))
+        val modeLabels = listOf(fmtNum("33 · 33 · 34"), fmtNum("33"), fmtNum("100"), act.getString(R.string.tasbih_free))
         val modeRow = LinearLayout(act).apply { gravity = Gravity.CENTER }
         val modeBtns = mutableListOf<TextView>()
 
@@ -258,11 +264,11 @@ object AdhkarTab {
                     count < 66 -> "الْحَمْدُ لِلَّهِ"
                     else -> "اللَّهُ أَكْبَرُ"
                 }
-                1 -> "${act.getString(R.string.tasbih)} (33)"
-                2 -> "${act.getString(R.string.tasbih)} (100)"
+                1 -> fmtNum("${act.getString(R.string.tasbih)} (33)")
+                2 -> fmtNum("${act.getString(R.string.tasbih)} (100)")
                 else -> act.getString(R.string.tasbih_free)
             }
-            val displayCount = when (mode) {
+            val displayCount = fmtNum(when (mode) {
                 0 -> when {
                     count < 33 -> "$count / 33"
                     count < 66 -> "${count - 33} / 33"
@@ -271,9 +277,9 @@ object AdhkarTab {
                 1 -> "$count / 33"
                 2 -> "$count / 100"
                 else -> "$count"
-            }
+            })
             tapCircle.text = displayCount
-            totalTxt.text = act.getString(R.string.tasbih_total, total)
+            totalTxt.text = fmtNum(act.getString(R.string.tasbih_total, total))
             p.edit().putInt("tasbih_mode", mode).putInt("tasbih_count", count).putInt("tasbih_total", total).apply()
         }
 

@@ -17,17 +17,35 @@ object Widgets {
     private const val WHITE = 0xFFFFFFFF.toInt()
 
     @Volatile var h24 = false
-    fun fmt(t: ZonedDateTime): String = t.format(DateTimeFormatter.ofPattern(if (h24) "HH:mm" else "h:mm", Locale.ENGLISH))
-    fun fmt2(t: ZonedDateTime): String = t.format(DateTimeFormatter.ofPattern(if (h24) "HH:mm" else "hh:mm", Locale.ENGLISH))
+    @Volatile var arabicNumerals = false
+    fun fmt(t: ZonedDateTime, useArabicIndic: Boolean = arabicNumerals): String =
+        NumeralFormatter.formatDigits(
+            t.format(DateTimeFormatter.ofPattern(if (h24) "HH:mm" else "h:mm", Locale.ENGLISH)),
+            useArabicIndic,
+        )
+    fun fmt2(t: ZonedDateTime, useArabicIndic: Boolean = arabicNumerals): String =
+        NumeralFormatter.formatDigits(
+            t.format(DateTimeFormatter.ofPattern(if (h24) "HH:mm" else "hh:mm", Locale.ENGLISH)),
+            useArabicIndic,
+        )
 
-    /** Hijri (Umm al-Qura + offset) date in the app language, e.g. ٩ جمادى الآخرة ١٤٤٨ */
+    /** Hijri (Umm al-Qura + offset) date in the app language with user's numeral style */
     fun hijri(c: Context, day: java.time.LocalDate): String {
         val loc = c.resources.configuration.locales[0]
-        return Prefs(c).hijriDate(day).format(DateTimeFormatter.ofPattern("d MMMM yyyy", loc))
+        val prefs = Prefs(c)
+        return NumeralFormatter.formatDigits(
+            prefs.hijriDate(day).format(DateTimeFormatter.ofPattern("d MMMM yyyy", loc)),
+            prefs.useArabicNumerals,
+        )
     }
 
-    fun gregorian(c: Context, day: java.time.LocalDate): String =
-        day.format(DateTimeFormatter.ofPattern("EEEE d MMMM", c.resources.configuration.locales[0]))
+    fun gregorian(c: Context, day: java.time.LocalDate): String {
+        val prefs = Prefs(c)
+        return NumeralFormatter.formatDigits(
+            day.format(DateTimeFormatter.ofPattern("EEEE d MMMM", c.resources.configuration.locales[0])),
+            prefs.useArabicNumerals,
+        )
+    }
 
     /** Extra line from the options: Gregorian date */
     fun extraLine(c: Context, prefs: Prefs, day: java.time.LocalDate): String =
@@ -62,6 +80,7 @@ object Widgets {
     fun compact(ctx: Context): RemoteViews {
         val c = ctx.localized()
         val pr = Prefs(ctx)
+        arabicNumerals = pr.useArabicNumerals
         val now = ZonedDateTime.now(pr.zone)
         val s = pr.show(now); val r = s.row; val t = s.time
         val today = now.toLocalDate()
@@ -90,6 +109,7 @@ object Widgets {
     fun wide(ctx: Context): RemoteViews {
         val c = ctx.localized()
         val prefs = Prefs(ctx)
+        arabicNumerals = prefs.useArabicNumerals
         val now = ZonedDateTime.now(prefs.zone)
         val today = now.toLocalDate()
         val (next, nextT) = prefs.next(now)
@@ -117,6 +137,7 @@ object Widgets {
     fun khatmah(ctx: Context): RemoteViews {
         val c = ctx.localized()
         val prefs = Prefs(ctx)
+        arabicNumerals = prefs.useArabicNumerals
         val now = ZonedDateTime.now(prefs.zone)
         val today = now.toLocalDate()
         val s = prefs.show(now); val nextRow = s.row; val nextT = s.time

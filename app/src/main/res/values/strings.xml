@@ -34,6 +34,9 @@
     <string name="remaining">Until %1$s</string>
     <string name="language">Language</string>
     <string name="lang_system">Phone language</string>
+    <string name="numeral_style">Numeral style</string>
+    <string name="numerals_arabic">١٢٣</string>
+    <string name="numerals_western">123</string>
     <string name="sound_full">Full adhan sound</string>
     <string name="sound_short">Short alert sound</string>
     <string name="preview">Play</string>

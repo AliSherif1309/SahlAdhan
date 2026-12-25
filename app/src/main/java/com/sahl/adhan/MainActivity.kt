@@ -135,7 +135,7 @@ class MainActivity : Activity() {
         val avail = Sounds.available(this, list, customKey)
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val sel = avail.indexOfFirst { it.key == current }.coerceAtLeast(0)
-        row.addView(spinner(avail.map { getString(it.label) }, sel) { save(avail[it].key); refreshAll() },
+        row.addView(spinner(avail.map { fmtNum(getString(it.label)) }, sel) { save(avail[it].key); refreshAll() },
             LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(
             SahlUi.pillButton(this, getString(R.string.preview), iconRes = R.drawable.ic_play, compact = true) {
@@ -421,6 +421,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         toolsHub.refreshPermissions()
+        Widgets.arabicNumerals = prefs.useArabicNumerals
         prefsRev++; heroCache = null
         Scheduler.scheduleAll(this); Widgets.updateAll(this); render()
         if (pendingScrollY > 0) {
@@ -469,12 +470,15 @@ class MainActivity : Activity() {
     }
 
     private fun refreshAll() {
+        Widgets.arabicNumerals = prefs.useArabicNumerals
         prefsRev++; heroCache = null
         Scheduler.scheduleAll(this)
         Widgets.updateAll(this)
         SahlPrayerStateProvider.notifyStateChanged(this)
         render()
     }
+
+    private fun fmtNum(s: String): String = NumeralFormatter.formatDigits(s, prefs.useArabicNumerals)
 
     private fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -575,15 +579,15 @@ class MainActivity : Activity() {
             val remSec = Duration.between(now, iqEnd).seconds.coerceAtLeast(0L)
             val totalSec = (prefs.iqamaMin(lastIdx) * 60L).coerceAtLeast(1L)
             lblView.text = getString(R.string.iqama_countdown_label, Names.of(this, lastIdx, today))
-            cdView.text = String.format(Locale.ENGLISH, "%02d:%02d", remSec / 60, remSec % 60)
+            cdView.text = fmtNum(String.format(Locale.ENGLISH, "%02d:%02d", remSec / 60, remSec % 60))
             bar.progress = (((totalSec - remSec) * 1000L) / totalSec).toInt().coerceIn(0, 1000)
         } else {
             val remSec = Duration.between(now, nextT).seconds.coerceAtLeast(0L)
             val totalSec = Duration.between(lastTime, nextT).seconds.coerceAtLeast(1L)
             val afterIsha = nextT.toLocalDate().isAfter(today)
             val prefix = if (afterIsha) "${getString(R.string.next)} (${getString(R.string.tomorrow)})" else getString(R.string.next)
-            lblView.text = "$prefix: ${Names.of(this, nextI, nextT.toLocalDate())}  ${Widgets.fmt(nextT)}"
-            cdView.text = String.format(Locale.ENGLISH, "%02d:%02d:%02d", remSec / 3600, (remSec % 3600) / 60, remSec % 60)
+            lblView.text = "$prefix: ${Names.of(this, nextI, nextT.toLocalDate())}  ${Widgets.fmt(nextT, prefs.useArabicNumerals)}"
+            cdView.text = fmtNum(String.format(Locale.ENGLISH, "%02d:%02d:%02d", remSec / 3600, (remSec % 3600) / 60, remSec % 60))
             bar.progress = (((totalSec - remSec) * 1000L) / totalSec).toInt().coerceIn(0, 1000)
         }
     }
@@ -620,8 +624,8 @@ class MainActivity : Activity() {
         }
         body.addView(header)
         header.addView(text(getString(R.string.app_name) + " · " + prefs.city.let { if (ar) it.ar else it.en }, 14f, c(R.color.gold), true))
-        header.addView(text(now.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", loc)), 13f, 0xFFFFFFFF.toInt()))
-        header.addView(text(prefs.hijriDate(today).format(DateTimeFormatter.ofPattern("d MMMM yyyy", loc)), 12f, 0xFFCFE3DC.toInt()))
+        header.addView(text(fmtNum(now.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", loc))), 13f, 0xFFFFFFFF.toInt()))
+        header.addView(text(fmtNum(prefs.hijriDate(today).format(DateTimeFormatter.ofPattern("d MMMM yyyy", loc))), 12f, 0xFFCFE3DC.toInt()))
 
         val hLbl = text("", 16f, 0xFFFFFFFF.toInt(), true).apply {
             gravity = Gravity.CENTER
@@ -686,7 +690,7 @@ class MainActivity : Activity() {
             today.minusDays(1) -> getString(R.string.yesterday) + " · "
             else -> ""
         }
-        val dateText = d.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", loc))
+        val dateText = fmtNum(d.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", loc)))
         nav.addView(
             SahlUi.iconButton(this, R.drawable.ic_arrow_back, getString(R.string.prev_day)) {
                 viewDate = d.minusDays(1); render()
@@ -713,7 +717,7 @@ class MainActivity : Activity() {
         tCard.addView(nav)
         if (!isToday) {
             val subNav = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, (6 * dp).toInt()) }
-            subNav.addView(text(prefs.hijriDate(d).format(DateTimeFormatter.ofPattern("d MMMM yyyy", loc)), 12f, c(R.color.sub)),
+            subNav.addView(text(fmtNum(prefs.hijriDate(d).format(DateTimeFormatter.ofPattern("d MMMM yyyy", loc))), 12f, c(R.color.sub)),
                 LinearLayout.LayoutParams(0, -2, 1f))
             subNav.addView(text(getString(R.string.today), 13f, c(R.color.emerald), true).apply {
                 setOnClickListener { viewDate = null; render() }
@@ -807,13 +811,60 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (6 * dp).toInt() })
         }
 
-        // 1. Language
+        // 1. Language & Numeral Style
         val langCard = card()
         langCard.addView(text(getString(R.string.language), 14f, c(R.color.sub), true))
         val langs = listOf("ar", "en", "system")
         langCard.addView(spinner(listOf("العربية", "English", getString(R.string.lang_system)), langs.indexOf(prefs.lang).coerceAtLeast(0)) {
             prefs.lang = langs[it]; Widgets.updateAll(this); recreate()
         })
+        langCard.addView(text(getString(R.string.numeral_style), 14f, c(R.color.sub), true).apply {
+            setPadding(0, (10 * dp).toInt(), 0, (6 * dp).toInt())
+        })
+        val useArabicNow = prefs.useArabicNumerals
+        val segContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding((3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt(), (3 * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(c(R.color.bg))
+                cornerRadius = 14 * dp
+                setStroke((1 * dp).toInt().coerceAtLeast(1), 0x330B5D4B)
+            }
+        }
+        val numOptions = listOf(
+            NumeralFormatter.STYLE_ARABIC to getString(R.string.numerals_arabic),
+            NumeralFormatter.STYLE_WESTERN to getString(R.string.numerals_western),
+        )
+        for ((styleKey, label) in numOptions) {
+            val active = (styleKey == NumeralFormatter.STYLE_ARABIC) == useArabicNow
+            val segBtn = text(label, 15f, if (active) 0xFFFFFFFF.toInt() else c(R.color.text), active).apply {
+                gravity = Gravity.CENTER
+                minimumHeight = (40 * dp).toInt()
+                setPadding((12 * dp).toInt(), (8 * dp).toInt(), (12 * dp).toInt(), (8 * dp).toInt())
+                isClickable = true
+                isFocusable = true
+                background = if (active) {
+                    GradientDrawable().apply {
+                        setColor(c(R.color.emerald))
+                        cornerRadius = 11 * dp
+                    }
+                } else {
+                    SahlUi.rippleSurface(
+                        bgColor = android.graphics.Color.TRANSPARENT,
+                        rippleColor = 0x1A0B5D4B,
+                        cornerRadiusPx = 11 * dp,
+                    )
+                }
+                setOnClickListener {
+                    if (prefs.numeralStyle != styleKey) {
+                        prefs.numeralStyle = styleKey
+                        refreshAll()
+                    }
+                }
+            }
+            segContainer.addView(segBtn, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        langCard.addView(segContainer, LinearLayout.LayoutParams(-1, -2))
 
         // 2. Location & Official Sync
         val cityCard = card()
@@ -926,7 +977,7 @@ class MainActivity : Activity() {
             val vols = (20..100 step 10).toList()
             val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             row.addView(text(getString(R.string.adhan_vol_pct), 14f, c(R.color.sub)), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(spinner(vols.map { "$it%" }, vols.indexOf(prefs.adhanVolPct).coerceAtLeast(0)) {
+            row.addView(spinner(vols.map { fmtNum("$it%") }, vols.indexOf(prefs.adhanVolPct).coerceAtLeast(0)) {
                 prefs.adhanVolPct = vols[it]
             })
             aCard.addView(row)
@@ -946,7 +997,7 @@ class MainActivity : Activity() {
                     SahlUi.applyFont(this); isChecked = enabled
                     setOnCheckedChangeListener { _, on -> prefs.setPreAdhanEnabled(i, on); refreshAll() }
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(spinner(mins.map { "$it" }, mins.indexOf(prefs.preAdhanMin(i)).coerceAtLeast(0)) {
+                row.addView(spinner(mins.map { fmtNum("$it") }, mins.indexOf(prefs.preAdhanMin(i)).coerceAtLeast(0)) {
                     prefs.setPreAdhanMin(i, mins[it]); refreshAll()
                 }.apply { isEnabled = enabled; alpha = if (enabled) 1f else 0.4f })
                 aCard.addView(row)
@@ -968,7 +1019,7 @@ class MainActivity : Activity() {
                     SahlUi.applyFont(this); isChecked = enabled
                     setOnCheckedChangeListener { _, on -> prefs.setIqamaEnabled(i, on); refreshAll() }
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(spinner(mins.map { "$it" }, mins.indexOf(prefs.iqamaMin(i)).coerceAtLeast(0)) {
+                row.addView(spinner(mins.map { fmtNum("$it") }, mins.indexOf(prefs.iqamaMin(i)).coerceAtLeast(0)) {
                     prefs.setIqamaMin(i, mins[it]); refreshAll()
                 }.apply { isEnabled = enabled; alpha = if (enabled) 1f else 0.4f })
                 aCard.addView(row)
@@ -999,14 +1050,14 @@ class MainActivity : Activity() {
             val durs = listOf(10, 15, 20, 25, 30, 45)
             val r1 = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             r1.addView(text(getString(R.string.dnd_duration), 14f, c(R.color.text)), LinearLayout.LayoutParams(0, -2, 1f))
-            r1.addView(spinner(durs.map { getString(R.string.minutes_short, it) }, durs.indexOf(prefs.dndDurationMin).coerceAtLeast(0)) {
+            r1.addView(spinner(durs.map { fmtNum(getString(R.string.minutes_short, it)) }, durs.indexOf(prefs.dndDurationMin).coerceAtLeast(0)) {
                 prefs.dndDurationMin = durs[it]; Scheduler.scheduleAll(this@MainActivity)
             })
             dndCard.addView(r1)
             val jDurs = listOf(30, 40, 45, 60)
             val r2 = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             r2.addView(text(getString(R.string.dnd_jumuah_duration), 14f, c(R.color.text)), LinearLayout.LayoutParams(0, -2, 1f))
-            r2.addView(spinner(jDurs.map { getString(R.string.minutes_short, it) }, jDurs.indexOf(prefs.dndJumuahMin).coerceAtLeast(0)) {
+            r2.addView(spinner(jDurs.map { fmtNum(getString(R.string.minutes_short, it)) }, jDurs.indexOf(prefs.dndJumuahMin).coerceAtLeast(0)) {
                 prefs.dndJumuahMin = jDurs[it]; Scheduler.scheduleAll(this@MainActivity)
             })
             dndCard.addView(r2)
@@ -1025,7 +1076,7 @@ class MainActivity : Activity() {
         val imsakOpts = listOf(5, 10, 15, 20, 30)
         val imRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         imRow.addView(text(getString(R.string.imsak_before_fajr), 14f, c(R.color.text)), LinearLayout.LayoutParams(0, -2, 1f))
-        imRow.addView(spinner(imsakOpts.map { getString(R.string.minutes_short, it) }, imsakOpts.indexOf(prefs.imsakMin).coerceAtLeast(0)) {
+        imRow.addView(spinner(imsakOpts.map { fmtNum(getString(R.string.minutes_short, it)) }, imsakOpts.indexOf(prefs.imsakMin).coerceAtLeast(0)) {
             prefs.imsakMin = imsakOpts[it]; Scheduler.scheduleAll(this)
         })
         remCard.addView(imRow)
@@ -1085,7 +1136,7 @@ class MainActivity : Activity() {
         val hOffsets = (-2..2).toList()
         val hRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         hRow.addView(text(getString(R.string.hijri_offset), 14f, c(R.color.text)), LinearLayout.LayoutParams(0, -2, 1f))
-        hRow.addView(spinner(hOffsets.map { if (it > 0) "+$it" else "$it" }, hOffsets.indexOf(prefs.hijriOffset)) {
+        hRow.addView(spinner(hOffsets.map { fmtNum(if (it > 0) "+$it" else "$it") }, hOffsets.indexOf(prefs.hijriOffset)) {
             prefs.hijriOffset = hOffsets[it]; refreshAll()
         })
         sCard.addView(hRow)
@@ -1094,13 +1145,13 @@ class MainActivity : Activity() {
         for (i in 0..4) {
             val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             row.addView(text(Names.of(this, i), 15f, c(R.color.text)), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(spinner(range.map { if (it > 0) "+$it" else "$it" }, range.indexOf(prefs.adj(i))) { prefs.setAdj(i, range[it]); refreshAll() })
+            row.addView(spinner(range.map { fmtNum(if (it > 0) "+$it" else "$it") }, range.indexOf(prefs.adj(i))) { prefs.setAdj(i, range[it]); refreshAll() })
             sCard.addView(row)
         }
 
         // 8. Version and updates
         val vCard = card()
-        vCard.addView(text(getString(R.string.version, BuildConfig.VERSION_NAME), 14f, c(R.color.sub), true))
+        vCard.addView(text(fmtNum(getString(R.string.version, BuildConfig.VERSION_NAME)), 14f, c(R.color.sub), true))
         updateMsg?.let { vCard.addView(text(it, 13f, c(R.color.text))) }
         vCard.addView(
             SahlUi.pillButton(this, getString(R.string.check_updates), compact = true) { checkUpdates(true) },

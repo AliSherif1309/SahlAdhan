@@ -120,6 +120,7 @@ class AlarmReceiver : BroadcastReceiver() {
         internal fun alertPresentation(ctx: Context, prayer: Int): SahlNotif.AlertPresentation {
             val c = ctx.localized()
             val prefs = Prefs(ctx)
+            Widgets.arabicNumerals = prefs.useArabicNumerals
             val today = java.time.LocalDate.now(prefs.zone)
             val city = prefs.city.let { if (Names.isArabic(c)) it.ar else it.en }
             val prayerIdx = when {

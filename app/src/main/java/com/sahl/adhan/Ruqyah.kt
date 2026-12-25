@@ -224,7 +224,7 @@ class RuqyahActivity : Activity() {
         cardSection.text = it.section
         cardText.text = it.text
         cardMeta.text = it.meta
-        progress.text = "${pos + 1} / ${items.size}"
+        progress.text = NumeralFormatter.format(this, "${pos + 1} / ${items.size}")
         bar.progress = pos + 1
         updateCounter()
         cardScroll.scrollTo(0, 0)
@@ -239,7 +239,7 @@ class RuqyahActivity : Activity() {
     private fun updateCounter() {
         SahlUi.setPillButtonText(
             counter,
-            if (left > 1) getString(R.string.remaining_times, left) else getString(R.string.done_next),
+            if (left > 1) NumeralFormatter.format(this, getString(R.string.remaining_times, left)) else getString(R.string.done_next),
         )
     }
 
