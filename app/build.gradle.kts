@@ -9,8 +9,8 @@ android {
         applicationId = "com.sahl.adhan"
         minSdk = 26
         targetSdk = 35
-        // Default strictly above latest GitHub Release (v1.81 -> v1.82)
-        val run = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 82).coerceAtLeast(82)
+        // Default strictly above latest GitHub Release (v1.82 -> v1.83)
+        val run = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 83).coerceAtLeast(83)
         versionCode = run
         versionName = "1.$run"
     }

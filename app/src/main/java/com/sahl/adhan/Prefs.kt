@@ -86,6 +86,9 @@ class Prefs(ctx: Context) {
     var hijriOffset: Int get() = p.getInt("hijriOffset", 0).coerceIn(-2, 2); set(v) = p.edit().putInt("hijriOffset", v.coerceIn(-2, 2)).apply()
     fun hijriDate(day: LocalDate): HijrahDate = HijrahDate.from(day.plusDays(hijriOffset.toLong()))
 
+    /** Adhkar & Ruqyah reader font size in sp (17..30) */
+    var adhkarFontSp: Int get() = p.getInt("adhkar_font_sp", 21).coerceIn(17, 30); set(v) = p.edit().putInt("adhkar_font_sp", v.coerceIn(17, 30)).apply()
+
     /** Sunnah & night times */
     var imsakMin: Int get() = p.getInt("imsakMin", 10).coerceIn(5, 30); set(v) = p.edit().putInt("imsakMin", v.coerceIn(5, 30)).apply()
     fun sunnah(date: LocalDate): PrayerCalc.SunnahTimes =

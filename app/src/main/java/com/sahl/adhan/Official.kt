@@ -39,6 +39,8 @@ object Official {
         return h * 60 + m
     }
 
+    private val ISO_DATE = Regex("""\d{4}-\d{2}-\d{2}""")
+
     private fun pruneOldKeys(
         p: android.content.SharedPreferences,
         ed: android.content.SharedPreferences.Editor,
@@ -48,6 +50,7 @@ object Official {
         for (k in p.all.keys) {
             if (!k.startsWith(prefix)) continue
             val dateStr = k.substringAfterLast('_')
+            if (!ISO_DATE.matches(dateStr)) continue
             try {
                 if (LocalDate.parse(dateStr).isBefore(cutoff)) ed.remove(k)
             } catch (_: Exception) {}
@@ -62,6 +65,7 @@ object Official {
                 connectTimeout = 10000; readTimeout = 15000
                 setRequestProperty("User-Agent", "Mozilla/5.0 (Android) SahlAdhan")
             }
+            if (con.responseCode !in 200..299) return false
             val html = con.inputStream.bufferedReader().use { it.readText() }
             val json = Regex("prayData\\s*=\\s*(\\[.*?\\]);", RegexOption.DOT_MATCHES_ALL).find(html)!!.groupValues[1]
             val arr = JSONArray(json)
@@ -113,12 +117,14 @@ object Official {
                 connectTimeout = 10000; readTimeout = 15000
                 setRequestProperty("User-Agent", "SahlAdhan")
             }
+            if (con.responseCode !in 200..299) return false
             val body = con.inputStream.bufferedReader().use { it.readText() }
             val data = JSONObject(body).getJSONArray("data")
             if (data.length() == 0) return false
             val p = ctx.getSharedPreferences("sahl", Context.MODE_PRIVATE)
             val ed = p.edit()
-            pruneOldKeys(p, ed, "al_", LocalDate.now().minusDays(7))
+            val zone = runCatching { ZoneId.of(city.tz) }.getOrElse { ZoneId.systemDefault() }
+            pruneOldKeys(p, ed, "al_", LocalDate.now(zone).minusDays(7))
             var metaTz: String? = null
             var metaMethodName: String? = null
             for (i in 0 until data.length()) {

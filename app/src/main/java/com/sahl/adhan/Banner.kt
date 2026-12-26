@@ -71,17 +71,27 @@ object Banner {
         return (((nowMs - startMs) * 100L) / (endMs - startMs)).toInt().coerceIn(2, 98)
     }
 
-    internal fun formatCountdown(target: ZonedDateTime, now: ZonedDateTime, since: Boolean, useArabicIndic: Boolean): String {
+    internal fun formatCountdown(
+        target: ZonedDateTime,
+        now: ZonedDateTime,
+        since: Boolean,
+        useArabicIndic: Boolean,
+        isArabicLocale: Boolean = useArabicIndic,
+    ): String {
         val totalSec = if (since) {
             Duration.between(target, now).seconds.coerceAtLeast(0L)
         } else {
             Duration.between(now, target).seconds.coerceAtLeast(0L)
         }
-        val h = totalSec / 3600L
-        val m = (totalSec % 3600L) / 60L
-        val s = totalSec % 60L
-        val raw = if (h > 0) String.format(Locale.ENGLISH, "%d:%02d:%02d", h, m, s)
-        else String.format(Locale.ENGLISH, "%d:%02d", m, s)
+        val totalMin = (totalSec + 30L) / 60L
+        val h = totalMin / 60L
+        val m = totalMin % 60L
+        val raw = when {
+            totalMin <= 0L -> if (isArabicLocale) "< 1 د" else "< 1m"
+            h > 0L && m > 0L -> if (isArabicLocale) "$h س $m د" else "${h}h ${m}m"
+            h > 0L -> if (isArabicLocale) "$h س" else "${h}h"
+            else -> if (isArabicLocale) "$m د" else "${m}m"
+        }
         return NumeralFormatter.formatDigits(raw, useArabicIndic)
     }
 
@@ -154,7 +164,7 @@ object Banner {
         val pillPadH = (10 * density).toInt()
         val pillPadV = (3 * density).toInt()
         val pillMinW = (56 * density).toInt()
-        val countdownStr = formatCountdown(s.time, now, s.since, useArabic)
+        val countdownStr = formatCountdown(s.time, now, s.since, useArabic, ar)
 
         fun fill(v: RemoteViews, big: Boolean) {
             // Name pill on the reading side, crisp adhan time on the opposite side

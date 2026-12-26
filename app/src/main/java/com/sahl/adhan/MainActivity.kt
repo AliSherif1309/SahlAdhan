@@ -223,6 +223,7 @@ class MainActivity : Activity() {
     }
 
     private fun searchCity() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val input = EditText(this).apply {
             hint = getString(R.string.search_hint)
             setTextColor(c(R.color.text))
@@ -236,29 +237,50 @@ class MainActivity : Activity() {
                 setStroke((1 * dp).toInt().coerceAtLeast(1), 0x440B5D4B)
             }
         }
+        box.addView(input, LinearLayout.LayoutParams(-1, -2))
+        box.addView(text(getString(R.string.search_offline_hint), 11.5f, c(R.color.sub)).apply {
+            setPadding((4 * dp).toInt(), (6 * dp).toInt(), (4 * dp).toInt(), 0)
+        })
         SahlUi.sahlDialog(
             ctx = this,
             title = getString(R.string.search_city),
-            bodyView = input,
+            bodyView = box,
             positiveLabel = getString(R.string.search_action),
             negativeLabel = getString(android.R.string.cancel),
             onPositive = {
                 val q = input.text.toString().trim()
                 if (q.isNotEmpty()) Thread {
-                    val res = try {
+                    val ar = Names.isArabic(this)
+                    data class SearchHit(
+                        val label: String,
+                        val name: String,
+                        val lat: Double,
+                        val lng: Double,
+                        val tz: String?,
+                        val country: String,
+                        val elev: Double,
+                    )
+                    val offlineHits = PrayerCalc.searchOfflineCities(q).map { city ->
+                        val display = if (ar) "${city.ar} (${city.en})" else "${city.en} (${city.ar})"
+                        SearchHit(display, if (ar) city.ar else city.en, city.lat, city.lng, city.tz, city.country, city.elev)
+                    }
+                    val geoHits = try {
                         @Suppress("DEPRECATION")
-                        android.location.Geocoder(this, resources.configuration.locales[0]).getFromLocationName(q, 8) ?: emptyList()
-                    } catch (e: Exception) { emptyList() }
+                        (android.location.Geocoder(this, resources.configuration.locales[0]).getFromLocationName(q, 8) ?: emptyList()).map { x ->
+                            val lbl = listOfNotNull(x.locality ?: x.featureName, x.adminArea, x.countryName).distinct().joinToString("، ")
+                            SearchHit(lbl, x.locality ?: x.featureName ?: lbl, x.latitude, x.longitude, null, x.countryCode ?: "", 0.0)
+                        }
+                    } catch (_: Exception) { emptyList() }
+                    val combined = (offlineHits + geoHits).distinctBy { "${(it.lat * 10).toInt()}_${(it.lng * 10).toInt()}" }.take(10)
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
-                        if (res.isEmpty()) Toast.makeText(this, getString(R.string.no_results), Toast.LENGTH_LONG).show()
+                        if (combined.isEmpty()) Toast.makeText(this, getString(R.string.no_results), Toast.LENGTH_LONG).show()
                         else {
-                            val labels = res.map { x -> listOfNotNull(x.locality ?: x.featureName, x.adminArea, x.countryName).distinct().joinToString("، ") }
                             val listBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                             lateinit var sheet: android.app.Dialog
-                            labels.forEachIndexed { i, lbl ->
+                            combined.forEach { hit ->
                                 listBox.addView(
-                                    text(lbl, 15f, c(R.color.text), false).apply {
+                                    text(hit.label, 15f, c(R.color.text), false).apply {
                                         setPadding((12 * dp).toInt(), (13 * dp).toInt(), (12 * dp).toInt(), (13 * dp).toInt())
                                         background = SahlUi.rippleSurface(
                                             bgColor = android.graphics.Color.TRANSPARENT,
@@ -268,7 +290,13 @@ class MainActivity : Activity() {
                                         setOnClickListener {
                                             sheet.dismiss()
                                             prefs.setOpt("auto_location", false)
-                                            saveLocation(res[i].latitude, res[i].longitude, res[i].locality ?: res[i].featureName ?: lbl, res[i].countryCode ?: "")
+                                            if (hit.tz != null) {
+                                                prefs.setCustom(hit.name, hit.lat, hit.lng, hit.tz, hit.country, hit.elev)
+                                                Official.syncIfNeeded(this@MainActivity, force = true) { runOnUiThread { refreshAll() } }
+                                                refreshAll()
+                                            } else {
+                                                saveLocation(hit.lat, hit.lng, hit.name, hit.country)
+                                            }
                                         }
                                     },
                                     LinearLayout.LayoutParams(-1, -2),
@@ -409,7 +437,7 @@ class MainActivity : Activity() {
         val tab = i.getIntExtra("open_tab", -1)
         if (tab in 0..3) currentTab = tab
         i.getStringExtra("open_adhkar")?.let {
-            if (it in listOf(AdhkarTab.CAT_MORNING, AdhkarTab.CAT_EVENING, AdhkarTab.CAT_POST_SALAH, AdhkarTab.CAT_SLEEP, AdhkarTab.CAT_TASBIH)) {
+            if (it in listOf(AdhkarTab.CAT_MORNING, AdhkarTab.CAT_EVENING, AdhkarTab.CAT_POST_SALAH, AdhkarTab.CAT_SLEEP, AdhkarTab.CAT_DUAS, AdhkarTab.CAT_TASBIH)) {
                 adhkarCat = it
             }
         }
@@ -600,9 +628,40 @@ class MainActivity : Activity() {
         when (currentTab) {
             0 -> renderToday()
             1 -> AdhkarTab.render(this, body, dp, font, adhkarCat) { adhkarCat = it; render() }
-            2 -> CalendarTab.render(this, body, prefs, dp, font, calMonth) { calMonth = it; render() }
+            2 -> CalendarTab.render(
+                this, body, prefs, dp, font, calMonth,
+                onChangeMonth = { calMonth = it; render() },
+                onSelectDay = { selected ->
+                    val today = ZonedDateTime.now(prefs.zone).toLocalDate()
+                    viewDate = if (selected == today) null else selected
+                    currentTab = 0
+                    scroll.scrollTo(0, 0)
+                    render()
+                },
+            )
             else -> renderSettings()
         }
+    }
+
+    private fun shareTodayTimes(day: LocalDate, times: List<ZonedDateTime>) {
+        val ar = Names.isArabic(this)
+        val loc = resources.configuration.locales[0]
+        val cityName = prefs.city.let { if (ar) it.ar else it.en }
+        val labels = listOf(R.string.fajr, R.string.sunrise, R.string.dhuhr, R.string.asr, R.string.maghrib, R.string.isha)
+        val sb = StringBuilder()
+        sb.append(getString(R.string.app_name)).append(" — ").append(cityName).append("\n")
+        sb.append(fmtNum(day.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", loc)))).append(" · ")
+        sb.append(fmtNum(prefs.hijriDate(day).format(DateTimeFormatter.ofPattern("d MMMM yyyy", loc)))).append("\n\n")
+        times.forEachIndexed { k, t ->
+            val name = if (k == 2) Names.of(this, 1, day) else getString(labels[k])
+            sb.append(name).append(": ").append(Widgets.fmt(t, prefs.useArabicNumerals)).append("\n")
+        }
+        startActivity(
+            Intent.createChooser(
+                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, sb.toString().trim()),
+                getString(R.string.share_today),
+            )
+        )
     }
 
     private fun renderToday() {
@@ -614,16 +673,66 @@ class MainActivity : Activity() {
         val (nextI, nextT) = prefs.next(now)
         val afterIsha = nextT.toLocalDate().isAfter(today)
         val loc = resources.configuration.locales[0]
+        val city = prefs.city
+        val todaySunnah = prefs.sunnah(today)
 
-        // Hero card with live countdown + progress bar
+        // Live Adhan Playing banner -> one tap to silence from inside the app
+        if (AdhanService.isPlaying()) {
+            val stopBar = SahlUi.pillButton(
+                this,
+                getString(R.string.stop_adhan_now),
+                iconRes = R.drawable.ic_stop,
+                primary = true,
+            ) {
+                AdhanService.stopNow(this@MainActivity)
+                render()
+            }
+            body.addView(stopBar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = (10 * dp).toInt() })
+        }
+
+        // Actionable Readiness Warning banner if core alert permissions are missing
+        val nm = getSystemService(NotificationManager::class.java)
+        val notifOk = nm.areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+        val exactOk = Scheduler.canExact(this)
+        if (!notifOk || !exactOk) {
+            val warnCard = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (10 * dp).toInt())
+                background = GradientDrawable().apply {
+                    setColor(if (SahlUi.isNight(this@MainActivity)) 0x339B6912 else 0x1FD4AF37)
+                    cornerRadius = 16 * dp
+                    setStroke((1 * dp).toInt().coerceAtLeast(1), 0x88D4AF37.toInt())
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = (10 * dp).toInt() }
+                setOnClickListener { toolsHub.showPermissions() }
+            }
+            warnCard.addView(
+                text(getString(R.string.readiness_banner_title), 13f, c(R.color.text), true),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (8 * dp).toInt() },
+            )
+            warnCard.addView(
+                SahlUi.pillButton(this, getString(R.string.readiness_banner_cta), primary = true, compact = true) {
+                    toolsHub.showPermissions()
+                },
+                LinearLayout.LayoutParams(-2, -2),
+            )
+            body.addView(warnCard)
+        }
+
+        // Hero card with live countdown, Qibla bearing & contextual spiritual pill
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             setPadding((16 * dp).toInt(), (18 * dp).toInt(), (16 * dp).toInt(), (16 * dp).toInt())
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(c(R.color.emerald), c(R.color.emerald_dark))).apply { cornerRadius = 22 * dp }
+                intArrayOf(c(R.color.emerald), c(R.color.emerald_dark))).apply {
+                cornerRadius = 22 * dp
+                setStroke((1 * dp).toInt().coerceAtLeast(1), 0x44F5C84C)
+            }
         }
         body.addView(header)
-        header.addView(text(getString(R.string.app_name) + " · " + prefs.city.let { if (ar) it.ar else it.en }, 14f, c(R.color.gold), true))
+        header.addView(text(getString(R.string.app_name) + " · " + city.let { if (ar) it.ar else it.en }, 14.5f, c(R.color.gold), true))
         header.addView(text(fmtNum(now.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", loc))), 13f, 0xFFFFFFFF.toInt()))
         header.addView(text(fmtNum(prefs.hijriDate(today).format(DateTimeFormatter.ofPattern("d MMMM yyyy", loc))), 12f, 0xFFCFE3DC.toInt()))
 
@@ -643,6 +752,43 @@ class MainActivity : Activity() {
         header.addView(hBar)
         heroLabel = hLbl; heroCountdown = hCd; heroProgress = hBar
         updateLiveHero()
+
+        // Contextual hero status chips: Qibla bearing + active Sunnah/Spiritual badge
+        val heroMetaRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() }
+        }
+        val bearingDeg = kotlin.math.round(PrayerCalc.qiblaBearing(city.lat, city.lng)).toInt() % 360
+        val distKm = kotlin.math.round(PrayerCalc.qiblaDistanceKm(city.lat, city.lng)).toInt()
+        val qiblaText = if (distKm >= 20) {
+            fmtNum(getString(R.string.qibla_bearing_short, bearingDeg) + " · " + getString(R.string.qibla_distance_km, distKm))
+        } else {
+            fmtNum(getString(R.string.qibla_bearing_short, bearingDeg))
+        }
+        val qiblaChip = SahlUi.statusPill(this, qiblaText, 0x29FFFFFF, 0xFFF5C84C.toInt(), R.drawable.ic_qibla).apply {
+            setOnClickListener { startActivity(Qibla.intent(this@MainActivity)) }
+        }
+        heroMetaRow.addView(qiblaChip)
+        header.addView(heroMetaRow)
+
+        val hDayToday = prefs.hijriDate(today).get(java.time.temporal.ChronoField.DAY_OF_MONTH)
+        val contextBadgeRes: Int? = when {
+            !now.isBefore(todaySunnah.duhaStart) && now.isBefore(todaySunnah.duhaEnd) -> R.string.sunnah_badge_duha
+            !now.isBefore(todaySunnah.lastThird) || now.isBefore(prefs.times(today)[0]) &&
+                !now.isBefore(prefs.sunnah(today.minusDays(1)).lastThird) -> R.string.sunnah_badge_last_third
+            today.dayOfWeek == java.time.DayOfWeek.FRIDAY -> R.string.sunnah_badge_jumuah
+            hDayToday in 13..15 -> R.string.sunnah_badge_fast_white
+            today.dayOfWeek == java.time.DayOfWeek.MONDAY || today.dayOfWeek == java.time.DayOfWeek.THURSDAY -> R.string.sunnah_badge_fast_mon_thu
+            else -> null
+        }
+        if (contextBadgeRes != null) {
+            header.addView(
+                SahlUi.statusPill(this, getString(contextBadgeRes), 0x33F5C84C, 0xFFFFFFFF.toInt()).apply {
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = (6 * dp).toInt() }
+                },
+            )
+        }
 
         // Quick links
         val links = LinearLayout(this).apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() } }
@@ -679,7 +825,7 @@ class MainActivity : Activity() {
             )
         }
 
-        // Day timetable with prev/next arrows & calendar picker
+        // Interactive Day timetable with prev/next arrows, prayer check-off, inline iqama & quick alert toggle
         val times = prefs.times(d)
         val labels = listOf(R.string.fajr, R.string.sunrise, R.string.dhuhr, R.string.asr, R.string.maghrib, R.string.isha)
         val tCard = card()
@@ -729,26 +875,196 @@ class MainActivity : Activity() {
                 setOnClickListener { viewDate = today.plusDays(1); render() }
             })
         }
+        val canTrackDay = !d.isAfter(today)
+        val showIqama = prefs.opt("iqama")
         times.forEachIndexed { k, t ->
             val fardIndex = when (k) { 0 -> 0; 2 -> 1; 3 -> 2; 4 -> 3; 5 -> 4; else -> -1 }
             val isNext = isToday && fardIndex == nextI && nextT.toLocalDate() == today
-            val row = LinearLayout(this).apply { setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt()) }
-            val color = if (isNext) c(R.color.emerald) else c(R.color.text)
+            val isPassed = isToday && t.isBefore(now) && !isNext
+            val prayed = fardIndex in 0..4 && canTrackDay && PrayerTracker.isPrayed(this, d, fardIndex)
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding((8 * dp).toInt(), (8 * dp).toInt(), (8 * dp).toInt(), (8 * dp).toInt())
+                if (isNext) {
+                    background = GradientDrawable().apply {
+                        setColor(if (SahlUi.isNight(this@MainActivity)) 0x261E8A70 else 0x160B5D4B)
+                        cornerRadius = 12 * dp
+                        setStroke((1 * dp).toInt().coerceAtLeast(1), 0x440B5D4B)
+                    }
+                }
+            }
+
+            // Prayer tracker circle for the 5 Fard prayers on today & past days
+            if (fardIndex in 0..4 && canTrackDay) {
+                val circleSize = (24 * dp).toInt()
+                val checkCircle = FrameLayout(this).apply {
+                    isClickable = true
+                    isFocusable = true
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(if (prayed) c(R.color.emerald) else android.graphics.Color.TRANSPARENT)
+                        setStroke((1.5f * dp).toInt().coerceAtLeast(2), if (prayed) c(R.color.emerald) else c(R.color.sub))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(circleSize, circleSize).apply {
+                        marginEnd = (10 * dp).toInt()
+                    }
+                    if (prayed) {
+                        addView(
+                            SahlUi.iconView(this@MainActivity, R.drawable.ic_check, 14, 0xFFFFFFFF.toInt()),
+                            FrameLayout.LayoutParams((14 * dp).toInt(), (14 * dp).toInt(), Gravity.CENTER),
+                        )
+                    }
+                    setOnClickListener {
+                        val nowPrayed = PrayerTracker.toggle(this@MainActivity, d, fardIndex)
+                        if (nowPrayed && PrayerTracker.count(this@MainActivity, d) == 5) {
+                            AdhkarTab.vibrateMilestone(this@MainActivity)
+                        } else {
+                            AdhkarTab.vibrateTick(this@MainActivity)
+                        }
+                        render()
+                    }
+                }
+                row.addView(checkCircle)
+            }
+
+            val color = when {
+                isNext -> c(R.color.emerald)
+                isPassed -> c(R.color.sub)
+                else -> c(R.color.text)
+            }
             val name = if (k == 2) Names.of(this, 1, d) else getString(labels[k])
-            row.addView(text(name, 17f, color, isNext), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(text(Widgets.fmt(t), 17f, color, true))
+            val nameCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            nameCol.addView(text(name, 16.5f, color, isNext || prayed))
+            if (fardIndex in 0..4 && showIqama && prefs.iqamaEnabled(fardIndex)) {
+                val iqTime = Widgets.fmt(t.plusMinutes(prefs.iqamaMin(fardIndex).toLong()), prefs.useArabicNumerals)
+                nameCol.addView(text(getString(R.string.iqama_inline, iqTime), 11.5f, c(R.color.sub)))
+            }
+            row.addView(nameCol, LinearLayout.LayoutParams(0, -2, 1f))
+
+            row.addView(text(Widgets.fmt(t), 16.5f, color, true))
+
+            // Quick one-tap alert mode chip for the 5 Fard prayers
+            if (fardIndex in 0..4) {
+                val mode = prefs.alert(fardIndex)
+                val (chipLabelRes, chipBg, chipFg) = when (mode) {
+                    ALERT_FULL -> Triple(R.string.alert_chip_full, 0x200B5D4B, c(R.color.emerald))
+                    ALERT_SHORT -> Triple(R.string.alert_chip_short, 0x24D4AF37, if (SahlUi.isNight(this)) 0xFFF5C84C.toInt() else 0xFF8A6510.toInt())
+                    else -> Triple(R.string.alert_chip_off, 0x186C8279, c(R.color.sub))
+                }
+                val chip = text(getString(chipLabelRes), 11f, chipFg, true).apply {
+                    isSingleLine = true
+                    setPadding((8 * dp).toInt(), (4 * dp).toInt(), (8 * dp).toInt(), (4 * dp).toInt())
+                    background = GradientDrawable().apply { setColor(chipBg); cornerRadius = 999 * dp }
+                    setOnClickListener {
+                        val nextMode = (mode + 1) % 3
+                        prefs.setAlert(fardIndex, nextMode)
+                        val modeName = when (nextMode) {
+                            ALERT_FULL -> getString(R.string.alert_full)
+                            ALERT_SHORT -> getString(R.string.alert_short)
+                            else -> getString(R.string.alert_off)
+                        }
+                        Toast.makeText(this@MainActivity, getString(R.string.alert_cycled_toast, name, modeName), Toast.LENGTH_SHORT).show()
+                        refreshAll()
+                    }
+                }
+                row.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginStart = (8 * dp).toInt() })
+            }
             tCard.addView(row)
         }
         val dow = d.dayOfWeek
         if (dow == java.time.DayOfWeek.THURSDAY || dow == java.time.DayOfWeek.FRIDAY) {
             val fa = prefs.firstAdhan(d.atStartOfDay(prefs.zone))
-            val row = LinearLayout(this).apply { setPadding(0, (8 * dp).toInt(), 0, (8 * dp).toInt()) }
-            row.addView(text(getString(R.string.first_adhan), 17f, c(R.color.gold), true), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(text(Widgets.fmt(fa), 17f, c(R.color.gold), true))
+            val row = LinearLayout(this).apply { setPadding((8 * dp).toInt(), (8 * dp).toInt(), (8 * dp).toInt(), (8 * dp).toInt()) }
+            row.addView(text(getString(R.string.first_adhan), 16f, c(R.color.gold), true), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(text(Widgets.fmt(fa), 16f, c(R.color.gold), true))
             tCard.addView(row)
         }
+        tCard.addView(
+            SahlUi.pillButton(this, getString(R.string.share_today), iconRes = R.drawable.ic_share, compact = true) {
+                shareTodayTimes(d, times)
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt() },
+        )
 
-        // Collapsible Sunnah & Night Times card
+        // Daily Prayer Tracker & 7-day Streak Card
+        if (canTrackDay) {
+            val trCard = card()
+            val logged = PrayerTracker.count(this, d)
+            val streak = PrayerTracker.streak(this, today)
+            val trHdr = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            trHdr.addView(text(getString(R.string.tracker_title), 14f, c(R.color.emerald), true), LinearLayout.LayoutParams(0, -2, 1f))
+            if (streak > 0) {
+                trHdr.addView(
+                    SahlUi.statusPill(
+                        this,
+                        fmtNum(getString(R.string.tracker_streak, streak)),
+                        0x26D4AF37,
+                        if (SahlUi.isNight(this)) 0xFFF5C84C.toInt() else 0xFF8A6510.toInt(),
+                    )
+                )
+            }
+            trCard.addView(trHdr)
+            val statusStr = if (logged == 5) getString(R.string.tracker_all_done) else fmtNum(getString(R.string.tracker_progress, logged))
+            trCard.addView(text(statusStr, 13f, if (logged == 5) c(R.color.emerald) else c(R.color.text), logged == 5).apply {
+                setPadding(0, (4 * dp).toInt(), 0, (4 * dp).toInt())
+            })
+            val trBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 5
+                progress = logged
+                progressTintList = ColorStateList.valueOf(if (logged == 5) c(R.color.gold) else c(R.color.emerald))
+                layoutParams = LinearLayout.LayoutParams(-1, (6 * dp).toInt()).apply { bottomMargin = (8 * dp).toInt() }
+            }
+            trCard.addView(trBar)
+
+            // 7-day history row
+            val histRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            val recent = PrayerTracker.recentCounts(this, today, 7)
+            for ((hd, cnt) in recent) {
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setOnClickListener {
+                        viewDate = if (hd == today) null else hd
+                        render()
+                    }
+                }
+                val dotBg = when {
+                    cnt == 5 -> c(R.color.emerald)
+                    cnt > 0 -> 0x99D4AF37.toInt()
+                    else -> if (SahlUi.isNight(this)) 0x26FFFFFF else 0x1A1B2A26
+                }
+                val dot = text(fmtNum("$cnt"), 11f, if (cnt == 5) 0xFFFFFFFF.toInt() else c(R.color.text), cnt == 5).apply {
+                    gravity = Gravity.CENTER
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(dotBg)
+                        if (hd == d) setStroke((1.5f * dp).toInt().coerceAtLeast(2), c(R.color.gold))
+                    }
+                }
+                cell.addView(dot, LinearLayout.LayoutParams((26 * dp).toInt(), (26 * dp).toInt()))
+                val dayShort = hd.format(DateTimeFormatter.ofPattern("EE", loc)).take(3)
+                cell.addView(text(dayShort, 10f, if (hd == d) c(R.color.emerald) else c(R.color.sub), hd == d).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, (2 * dp).toInt(), 0, 0)
+                })
+                histRow.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            trCard.addView(histRow)
+            if (logged == 0) {
+                trCard.addView(text(getString(R.string.tracker_tap_hint), 11.5f, c(R.color.sub)).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(0, (6 * dp).toInt(), 0, 0)
+                })
+            }
+        }
+
+        // Collapsible Sunnah & Night Times card with active-window highlight
         val sunCard = card()
         val expanded = prefs.opt("sunnah_expanded")
         val sunHdr = LinearLayout(this).apply {
@@ -760,16 +1076,26 @@ class MainActivity : Activity() {
         sunCard.addView(sunHdr)
         if (expanded) {
             val st = prefs.sunnah(d)
+            val duhaActive = isToday && !now.isBefore(st.duhaStart) && now.isBefore(st.duhaEnd)
+            val lastThirdActive = isToday && !now.isBefore(st.lastThird)
             val rows = listOf(
-                getString(R.string.t_imsak) to Widgets.fmt(st.imsak),
-                getString(R.string.t_duha) to "${Widgets.fmt(st.duhaStart)} – ${Widgets.fmt(st.duhaEnd)}",
-                getString(R.string.t_midnight) to Widgets.fmt(st.midnight),
-                getString(R.string.t_last_third) to Widgets.fmt(st.lastThird),
+                Triple(getString(R.string.t_imsak), Widgets.fmt(st.imsak), false),
+                Triple(getString(R.string.t_duha), "${Widgets.fmt(st.duhaStart)} – ${Widgets.fmt(st.duhaEnd)}", duhaActive),
+                Triple(getString(R.string.t_midnight), Widgets.fmt(st.midnight), false),
+                Triple(getString(R.string.t_last_third), Widgets.fmt(st.lastThird), lastThirdActive),
             )
-            for ((lbl, valStr) in rows) {
-                val r = LinearLayout(this).apply { setPadding(0, (6 * dp).toInt(), 0, (2 * dp).toInt()) }
-                r.addView(text(lbl, 14f, c(R.color.text)), LinearLayout.LayoutParams(0, -2, 1f))
-                r.addView(text(valStr, 14f, c(R.color.emerald), true))
+            for ((lbl, valStr, active) in rows) {
+                val r = LinearLayout(this).apply {
+                    setPadding((6 * dp).toInt(), (6 * dp).toInt(), (6 * dp).toInt(), (4 * dp).toInt())
+                    if (active) {
+                        background = GradientDrawable().apply {
+                            setColor(0x1FD4AF37)
+                            cornerRadius = 10 * dp
+                        }
+                    }
+                }
+                r.addView(text(lbl, 14f, if (active) c(R.color.gold) else c(R.color.text), active), LinearLayout.LayoutParams(0, -2, 1f))
+                r.addView(text(valStr, 14f, if (active) c(R.color.gold) else c(R.color.emerald), true))
                 sunCard.addView(r)
             }
         }

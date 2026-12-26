@@ -129,7 +129,7 @@ object Scheduler {
             val t = if (tToday.isAfter(now)) tToday else tTomorrow
             val dur = if (i == 1 && t.dayOfWeek == java.time.DayOfWeek.FRIDAY) prefs.dndJumuahMin else prefs.dndDurationMin
             val p = pi(ctx, REQ_DND_START + i, Intent(ctx, AlarmReceiver::class.java).setAction(ACTION_DND_START).putExtra(EXTRA_DND_MIN, dur))
-            if (!dndActive || !prefs.dndEnabled(i) || prefs.alert(i) == ALERT_OFF) { am.cancel(p); continue }
+            if (!dndActive || !prefs.dndEnabled(i)) { am.cancel(p); continue }
             setAt(ctx, t.toInstant().toEpochMilli(), p)
         }
 

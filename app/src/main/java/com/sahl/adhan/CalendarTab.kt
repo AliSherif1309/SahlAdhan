@@ -5,32 +5,54 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
-import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.TextView
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoField
+import java.time.temporal.ChronoUnit
 
 /**
- * Monthly Prayer Timetable + Hijri Occasions + Share tab.
+ * Interactive Monthly Prayer Timetable + Hijri Occasions Countdown + Share tab.
  */
 object CalendarTab {
+    data class UpcomingOccasion(val nameRes: Int, val date: LocalDate, val daysUntil: Long)
+
+    fun occasionResFor(hijriMonth: Int, hijriDay: Int): Int? = when {
+        hijriMonth == 1 && hijriDay == 1 -> R.string.occ_new_year
+        hijriMonth == 1 && hijriDay == 10 -> R.string.occ_ashura
+        hijriMonth == 9 && hijriDay == 1 -> R.string.occ_ramadan
+        hijriMonth == 10 && hijriDay == 1 -> R.string.occ_eid_fitr
+        hijriMonth == 12 && hijriDay == 9 -> R.string.occ_arafah
+        hijriMonth == 12 && hijriDay == 10 -> R.string.occ_eid_adha
+        else -> null
+    }
+
+    fun nextUpcomingOccasion(prefs: Prefs, today: LocalDate): UpcomingOccasion? {
+        for (offset in 0L..365L) {
+            val d = today.plusDays(offset)
+            val hd = prefs.hijriDate(d)
+            val res = occasionResFor(hd.get(ChronoField.MONTH_OF_YEAR), hd.get(ChronoField.DAY_OF_MONTH))
+            if (res != null) return UpcomingOccasion(res, d, ChronoUnit.DAYS.between(today, d))
+        }
+        return null
+    }
+
     fun render(
         act: Activity,
         body: LinearLayout,
         prefs: Prefs,
         dp: Float,
-        font: Typeface?,
+        @Suppress("UNUSED_PARAMETER") font: Typeface?,
         month: YearMonth,
         onChangeMonth: (YearMonth) -> Unit,
+        onSelectDay: ((LocalDate) -> Unit)? = null,
     ) {
         fun c(id: Int) = act.getColor(id)
-        val ar = Names.isArabic(act)
         val loc = act.resources.configuration.locales[0]
         val today = ZonedDateTime.now(prefs.zone).toLocalDate()
+        val currentYm = YearMonth.from(today)
 
         fun txt(s: String, sz: Float, col: Int, bold: Boolean = false) = SahlUi.text(act, s, sz, col, bold)
         fun card(): LinearLayout = LinearLayout(act).apply {
@@ -39,6 +61,54 @@ object CalendarTab {
             background = GradientDrawable().apply { setColor(c(R.color.card)); cornerRadius = 18 * dp }
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() }
             body.addView(this)
+        }
+
+        val useArabic = prefs.useArabicNumerals
+        Widgets.arabicNumerals = useArabic
+        fun fmtNum(s: String) = NumeralFormatter.formatDigits(s, useArabic)
+
+        // Upcoming Islamic Occasion Countdown banner
+        nextUpcomingOccasion(prefs, today)?.let { occ ->
+            val occCard = LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding((14 * dp).toInt(), (12 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt())
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(c(R.color.emerald), c(R.color.emerald_dark)),
+                ).apply { cornerRadius = 18 * dp }
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+                setOnClickListener {
+                    val ym = YearMonth.from(occ.date)
+                    if (ym != month) onChangeMonth(ym)
+                }
+            }
+            occCard.addView(
+                SahlUi.iconView(act, R.drawable.ic_moon, 22, c(R.color.gold)).apply {
+                    layoutParams = LinearLayout.LayoutParams((22 * dp).toInt(), (22 * dp).toInt()).apply {
+                        marginEnd = (10 * dp).toInt()
+                    }
+                }
+            )
+            val occName = act.getString(occ.nameRes)
+            val titleText = if (occ.daysUntil == 0L) {
+                act.getString(R.string.occ_today_banner, occName)
+            } else {
+                fmtNum(act.getString(R.string.occ_next_countdown, occName, occ.daysUntil.toInt()))
+            }
+            val dateSub = fmtNum(
+                occ.date.format(DateTimeFormatter.ofPattern("EEE d MMM yyyy", loc)) +
+                    " · " + prefs.hijriDate(occ.date).format(DateTimeFormatter.ofPattern("d MMMM yyyy", loc))
+            )
+            occCard.addView(
+                LinearLayout(act).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(txt(titleText, 14.5f, 0xFFFFFFFF.toInt(), true))
+                    addView(txt(dateSub, 12f, 0xFFD9ECE5.toInt()))
+                },
+                LinearLayout.LayoutParams(0, -2, 1f),
+            )
+            body.addView(occCard)
         }
 
         // Month navigation card
@@ -50,9 +120,6 @@ object CalendarTab {
             },
             LinearLayout.LayoutParams((44 * dp).toInt(), (44 * dp).toInt()),
         )
-        val useArabic = prefs.useArabicNumerals
-        Widgets.arabicNumerals = useArabic
-        fun fmtNum(s: String) = NumeralFormatter.formatDigits(s, useArabic)
         val monthTitle = fmtNum(month.atDay(1).format(DateTimeFormatter.ofPattern("MMMM yyyy", loc)))
         val hStart = prefs.hijriDate(month.atDay(1)).format(DateTimeFormatter.ofPattern("MMMM", loc))
         val hEnd = fmtNum(prefs.hijriDate(month.atEndOfMonth()).format(DateTimeFormatter.ofPattern("MMMM yyyy", loc)))
@@ -70,39 +137,47 @@ object CalendarTab {
         )
         navCard.addView(nav)
 
-        navCard.addView(
-            SahlUi.pillButton(act, act.getString(R.string.share_month), iconRes = R.drawable.ic_share, primary = false) {
+        val actionsRow = LinearLayout(act).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() }
+        }
+        if (month != currentYm) {
+            actionsRow.addView(
+                SahlUi.pillButton(act, act.getString(R.string.cal_jump_today), iconRes = R.drawable.ic_calendar, primary = true, compact = true) {
+                    onChangeMonth(currentYm)
+                },
+                LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (6 * dp).toInt() },
+            )
+        }
+        actionsRow.addView(
+            SahlUi.pillButton(act, act.getString(R.string.share_month), iconRes = R.drawable.ic_share, primary = false, compact = month != currentYm) {
                 shareMonth(act, prefs, month)
             },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() },
+            LinearLayout.LayoutParams(0, -2, 1f),
         )
+        navCard.addView(actionsRow)
 
         // Occasions in this month
         val occasions = mutableListOf<String>()
         for (dom in 1..month.lengthOfMonth()) {
             val d = month.atDay(dom)
             val hd = prefs.hijriDate(d)
-            val hm = hd.get(ChronoField.MONTH_OF_YEAR)
-            val hday = hd.get(ChronoField.DAY_OF_MONTH)
-            val tag = when {
-                hm == 9 && hday == 1 -> act.getString(R.string.occ_ramadan)
-                hm == 10 && hday == 1 -> act.getString(R.string.occ_eid_fitr)
-                hm == 12 && hday == 9 -> act.getString(R.string.occ_arafah)
-                hm == 12 && hday == 10 -> act.getString(R.string.occ_eid_adha)
-                hm == 1 && hday == 10 -> act.getString(R.string.occ_ashura)
-                else -> null
-            }
-            if (tag != null) occasions += fmtNum("${d.dayOfMonth}: $tag")
+            val res = occasionResFor(hd.get(ChronoField.MONTH_OF_YEAR), hd.get(ChronoField.DAY_OF_MONTH))
+            if (res != null) occasions += fmtNum("${d.dayOfMonth}: ${act.getString(res)}")
         }
         if (occasions.isNotEmpty()) {
             navCard.addView(txt(occasions.joinToString(" · "), 12f, c(R.color.gold), true).apply {
                 gravity = Gravity.CENTER
-                setPadding(0, (6 * dp).toInt(), 0, 0)
+                setPadding(0, (8 * dp).toInt(), 0, 0)
             })
         }
 
         // Timetable grid card
         val gridCard = card()
+        gridCard.addView(txt(act.getString(R.string.cal_legend), 11f, c(R.color.sub)).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, (6 * dp).toInt())
+        })
         val hdr = LinearLayout(act).apply { setPadding(0, 0, 0, (6 * dp).toInt()) }
         val cols = listOf(
             act.getString(R.string.col_day),
@@ -129,13 +204,23 @@ object CalendarTab {
             val isToday = d == today
             val isWhite = hDay in 13..15
             val isFri = d.dayOfWeek == java.time.DayOfWeek.FRIDAY
+            val rowBgColor = when {
+                isToday -> 0x220B5D4B
+                isWhite || isFri -> 0x12D4AF37
+                else -> android.graphics.Color.TRANSPARENT
+            }
             val row = LinearLayout(act).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding((2 * dp).toInt(), (5 * dp).toInt(), (2 * dp).toInt(), (5 * dp).toInt())
-                if (isToday) {
-                    background = GradientDrawable().apply { setColor(0x220B5D4B); cornerRadius = 8 * dp }
-                } else if (isWhite || isFri) {
-                    background = GradientDrawable().apply { setColor(0x12D4AF37); cornerRadius = 8 * dp }
+                setPadding((2 * dp).toInt(), (6 * dp).toInt(), (2 * dp).toInt(), (6 * dp).toInt())
+                background = SahlUi.rippleSurface(
+                    bgColor = rowBgColor,
+                    rippleColor = 0x1A0B5D4B,
+                    cornerRadiusPx = 8 * dp,
+                )
+                if (onSelectDay != null) {
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { onSelectDay(d) }
                 }
             }
             val dayCol = if (isToday) c(R.color.emerald) else if (isWhite) c(R.color.gold) else c(R.color.text)

@@ -49,9 +49,10 @@ internal object AdhanBackup {
             "hijriOffset" to 0, "imsakMin" to 10, "dndStartAtIqama" to false,
             "dndDurationMin" to 20, "dndJumuahMin" to 45, "banner" to true, "officialSync" to true,
             "tasbih_mode" to 0, "tasbih_count" to 0, "tasbih_total" to 0, "ruqyahPos" to 0,
+            "adhkar_font_sp" to 21,
         ))
         Options.defaults.forEach { (key, value) -> put("opt_$key", value) }
-        for (category in listOf("morning", "evening", "post_salah", "sleep")) put("adhkar_pos_$category", 0)
+        for (category in listOf("morning", "evening", "post_salah", "sleep", "duas")) put("adhkar_pos_$category", 0)
         for ((i, minutes) in listOf(25, 20, 20, 10, 20).withIndex()) {
             put("iq_on$i", true)
             put("iq$i", minutes)
@@ -63,6 +64,7 @@ internal object AdhanBackup {
         for (i in 0..6) put("alert$i", if (i < 5) ALERT_FULL else ALERT_SHORT)
     }
     private val allowed = defaults + mapOf(
+        "numeral_style" to "",
         "c_name" to "", "c_lat" to 0f, "c_lng" to 0f, "c_tz" to "",
         "c_qch" to 0, "c_country" to "", "c_elev" to 0f,
     )
@@ -82,6 +84,8 @@ internal object AdhanBackup {
         soundKeys[key]?.let { return value in it }
         return when (key) {
             "lang" -> value in listOf("ar", "en", "system")
+            "numeral_style" -> value in listOf(NumeralFormatter.STYLE_ARABIC, NumeralFormatter.STYLE_WESTERN)
+            "adhkar_font_sp" -> (value as Int) in 17..30
             "city" -> (value as Int) in 0..PrayerCalc.cities.size
             "method" -> (value as Int) in PrayerCalc.methods.indices
             "c_tz" -> runCatching { ZoneId.of(value as String) }.isSuccess

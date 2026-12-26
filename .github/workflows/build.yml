@@ -58,20 +58,26 @@ jobs:
             exit 1; }
         env:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-      - name: Name the APK and notes
+      - name: Name the APK, checksums, and notes
         if: github.event_name != 'pull_request'
         env:
           MSG: ${{ github.event.head_commit.message }}
         run: |
-          cp app/build/outputs/apk/release/*.apk SahlAdhan-v1.${{ github.run_number }}.apk
-          printf '%s\n' "$MSG" | head -n 1 > notes.txt
+          APK="SahlAdhan-v1.${{ github.run_number }}.apk"
+          cp app/build/outputs/apk/release/*.apk "$APK"
+          sha256sum "$APK" > SHA256SUMS.txt
+          SHA256="$(awk '{print $1}' SHA256SUMS.txt)"
+          FIRST_LINE="$(printf '%s\n' "$MSG" | head -n 1)"
+          printf '%s\n\n**SHA-256 (`%s`):** `%s`\n' "$FIRST_LINE" "$APK" "$SHA256" > notes.txt
       - uses: softprops/action-gh-release@v2
         if: github.event_name != 'pull_request'
         with:
           tag_name: v1.${{ github.run_number }}
           name: Sahl Adhan v1.${{ github.run_number }}
           body_path: notes.txt
-          files: SahlAdhan-v1.${{ github.run_number }}.apk
+          files: |
+            SahlAdhan-v1.${{ github.run_number }}.apk
+            SHA256SUMS.txt
           make_latest: true
 
   validate:

@@ -98,6 +98,77 @@ object PrayerCalc {
         else -> 4
     }
 
+    private const val KAABA_LAT = 21.422487
+    private const val KAABA_LNG = 39.826206
+
+    /** Great-circle Qibla bearing in degrees clockwise from true North [0, 360). */
+    fun qiblaBearing(lat: Double, lng: Double): Double {
+        val phi1 = rad(lat)
+        val phi2 = rad(KAABA_LAT)
+        val dLambda = rad(KAABA_LNG - lng)
+        val y = sin(dLambda) * cos(phi2)
+        val x = cos(phi1) * sin(phi2) - sin(phi1) * cos(phi2) * cos(dLambda)
+        return fix(deg(atan2(y, x)), 360.0)
+    }
+
+    /** Great-circle distance to the Kaaba in kilometers. */
+    fun qiblaDistanceKm(lat: Double, lng: Double): Double = km(lat, lng, KAABA_LAT, KAABA_LNG)
+
+    /** Extended offline world city directory for instant offline search (keeps [cities] fixed at 17). */
+    val worldCities = listOf(
+        City("Lusail", "لوسيل", 25.4300, 51.4900, "Asia/Qatar", 3, "QA", 5.0),
+        City("Al Rayyan", "الريان", 25.2919, 51.4244, "Asia/Qatar", 3, "QA", 15.0),
+        City("Jeddah", "جدة", 21.4858, 39.1925, "Asia/Riyadh", 0, "SA", 12.0),
+        City("Dammam", "الدمام", 26.4207, 50.0888, "Asia/Riyadh", 0, "SA", 10.0),
+        City("Khobar", "الخبر", 26.2172, 50.1971, "Asia/Riyadh", 0, "SA", 5.0),
+        City("Sharjah", "الشارقة", 25.3463, 55.4209, "Asia/Dubai", 0, "AE", 6.0),
+        City("Amman", "عمّان", 31.9454, 35.9284, "Asia/Amman", 0, "JO", 773.0),
+        City("Jerusalem", "القدس", 31.7683, 35.2137, "Asia/Jerusalem", 0, "PS", 754.0),
+        City("Beirut", "بيروت", 33.8938, 35.5018, "Asia/Beirut", 0, "LB", 40.0),
+        City("Damascus", "دمشق", 33.5138, 36.2765, "Asia/Damascus", 0, "SY", 680.0),
+        City("Baghdad", "بغداد", 33.3152, 44.3661, "Asia/Baghdad", 0, "IQ", 34.0),
+        City("Alexandria", "الإسكندرية", 31.2001, 29.9187, "Africa/Cairo", 0, "EG", 5.0),
+        City("Casablanca", "الدار البيضاء", 33.5731, -7.5898, "Africa/Casablanca", 0, "MA", 27.0),
+        City("Rabat", "الرباط", 34.0209, -6.8416, "Africa/Casablanca", 0, "MA", 50.0),
+        City("Algiers", "الجزائر", 36.7538, 3.0588, "Africa/Algiers", 0, "DZ", 25.0),
+        City("Tunis", "تونس", 36.8065, 10.1815, "Africa/Tunis", 0, "TN", 10.0),
+        City("Khartoum", "الخرطوم", 15.5007, 32.5599, "Africa/Khartoum", 0, "SD", 381.0),
+        City("Istanbul", "إسطنبول", 41.0082, 28.9784, "Europe/Istanbul", 0, "TR", 40.0),
+        City("Ankara", "أنقرة", 39.9334, 32.8597, "Europe/Istanbul", 0, "TR", 938.0),
+        City("London", "لندن", 51.5074, -0.1278, "Europe/London", 0, "GB", 11.0),
+        City("Paris", "باريس", 48.8566, 2.3522, "Europe/Paris", 0, "FR", 35.0),
+        City("Berlin", "برلين", 52.5200, 13.4050, "Europe/Berlin", 0, "DE", 34.0),
+        City("Amsterdam", "أمستردام", 52.3676, 4.9041, "Europe/Amsterdam", 0, "NL", 2.0),
+        City("Madrid", "مدريد", 40.4168, -3.7038, "Europe/Madrid", 0, "ES", 667.0),
+        City("Rome", "روما", 41.9028, 12.4964, "Europe/Rome", 0, "IT", 21.0),
+        City("Geneva", "جنيف", 46.2044, 6.1432, "Europe/Zurich", 0, "CH", 375.0),
+        City("New York", "نيويورك", 40.7128, -74.0060, "America/New_York", 0, "US", 10.0),
+        City("Washington", "واشنطن", 38.9072, -77.0369, "America/New_York", 0, "US", 15.0),
+        City("Chicago", "شيكاغو", 41.8781, -87.6298, "America/Chicago", 0, "US", 181.0),
+        City("Houston", "هيوستن", 29.7604, -95.3698, "America/Chicago", 0, "US", 15.0),
+        City("Los Angeles", "لوس أنجلوس", 34.0522, -118.2437, "America/Los_Angeles", 0, "US", 89.0),
+        City("Toronto", "تورنتو", 43.6532, -79.3832, "America/Toronto", 0, "CA", 76.0),
+        City("Kuala Lumpur", "كوالالمبور", 3.1390, 101.6869, "Asia/Kuala_Lumpur", 0, "MY", 66.0),
+        City("Jakarta", "جاكرتا", -6.2088, 106.8456, "Asia/Jakarta", 0, "ID", 8.0),
+        City("Singapore", "سنغافورة", 1.3521, 103.8198, "Asia/Singapore", 0, "SG", 15.0),
+        City("Karachi", "كراتشي", 24.8607, 67.0011, "Asia/Karachi", 0, "PK", 10.0),
+        City("Lahore", "لاهور", 31.5204, 74.3587, "Asia/Karachi", 0, "PK", 217.0),
+        City("Islamabad", "إسلام آباد", 33.6844, 73.0479, "Asia/Karachi", 0, "PK", 507.0),
+        City("Dhaka", "دكا", 23.8103, 90.4125, "Asia/Dhaka", 0, "BD", 4.0),
+        City("Mumbai", "مومباي", 19.0760, 72.8777, "Asia/Kolkata", 0, "IN", 14.0),
+        City("Tokyo", "طوكيو", 35.6762, 139.6503, "Asia/Tokyo", 0, "JP", 40.0),
+        City("Sydney", "سيدني", -33.8688, 151.2093, "Australia/Sydney", 0, "AU", 19.0),
+        City("Melbourne", "ملبورن", -37.8136, 144.9631, "Australia/Melbourne", 0, "AU", 31.0),
+    )
+
+    fun searchOfflineCities(query: String): List<City> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        return (cities + worldCities).filter {
+            it.en.lowercase().contains(q) || it.ar.contains(q)
+        }.distinctBy { it.en.lowercase() }.take(8)
+    }
+
     /** Distance in km between two points (haversine) */
     fun km(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
         val dLat = rad(lat2 - lat1); val dLng = rad(lng2 - lng1)
@@ -142,8 +213,16 @@ object PrayerCalc {
         )
     }
 
+    private val computeCache = object : LinkedHashMap<String, List<ZonedDateTime>>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<ZonedDateTime>>?): Boolean = size > 128
+    }
+
     /** Returns 6 times: Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha. adj = 5 values (no sunrise). */
     fun compute(date: LocalDate, city: City, m: Method, hanafi: Boolean, adj: IntArray): List<ZonedDateTime> {
+        val cacheKey = "${date}|${city.lat}|${city.lng}|${city.tz}|${city.elev}|${m.name}|${m.fajr}|${m.isha}|${m.ishaMinutes}|${m.aladhanId}|$hanafi|${adj.contentToString()}"
+        synchronized(computeCache) {
+            computeCache[cacheKey]?.let { return it }
+        }
         val jd = julian(date)
         val lat = city.lat
         val lngHours = city.lng / 15.0
@@ -228,10 +307,14 @@ object PrayerCalc {
         val o = m.off
         // with a fixed Isha interval, Isha follows Maghrib's offset too
         val ishaOff = o[5] + (if (ishaMin > 0) o[4] else 0)
-        return listOf(
+        val result = listOf(
             toZ(fajrT, o[0] + adj[0]), toZ(sunrise, o[1]), toZ(dhuhr, o[2] + adj[1]),
             toZ(asr, o[3] + adj[2]), toZ(maghrib, o[4] + adj[3]), toZ(isha, ishaOff + adj[4])
         )
+        synchronized(computeCache) {
+            computeCache[cacheKey] = result
+        }
+        return result
     }
 
     private fun julian(d: LocalDate): Double {
