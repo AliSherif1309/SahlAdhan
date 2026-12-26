@@ -47,6 +47,7 @@ class AdhanService : Service(), SensorEventListener {
     private var focusRequest: AudioFocusRequest? = null
     private var savedAlarmVol: Int = -1
     private var fadeRunnable: Runnable? = null
+    private var maxPlayWatchdog: Runnable? = null
 
     private fun startSilentMusicTrack(): AudioTrack? = try {
         val rate = 44100
@@ -301,6 +302,8 @@ class AdhanService : Service(), SensorEventListener {
         @Volatile
         private var active: AdhanService? = null
 
+        fun isPlaying(): Boolean = active != null
+
         fun handleVolumeDown(ctx: Context): Boolean {
             val svc = active ?: return false
             if (!Prefs(ctx).opt("stop_volume")) return false
@@ -486,6 +489,8 @@ class AdhanService : Service(), SensorEventListener {
                 handler.postDelayed(fade, 200L)
             }
             active = this
+            maxPlayWatchdog?.let { handler.removeCallbacks(it) }
+            maxPlayWatchdog = Runnable { stopSelf() }.also { handler.postDelayed(it, 5 * 60_000L) }
             listenVolume()
             listenFaceDown()
         }
@@ -495,6 +500,7 @@ class AdhanService : Service(), SensorEventListener {
     private fun releaseResources() {
         stopping = true
         fadeRunnable?.let { handler.removeCallbacks(it) }; fadeRunnable = null
+        maxPlayWatchdog?.let { handler.removeCallbacks(it) }; maxPlayWatchdog = null
         if (active === this) active = null
         player?.let {
             try { if (it.isPlaying) it.stop() } catch (_: Exception) {}
