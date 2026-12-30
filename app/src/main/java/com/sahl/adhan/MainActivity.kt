@@ -1077,7 +1077,10 @@ class MainActivity : Activity() {
         if (expanded) {
             val st = prefs.sunnah(d)
             val duhaActive = isToday && !now.isBefore(st.duhaStart) && now.isBefore(st.duhaEnd)
-            val lastThirdActive = isToday && !now.isBefore(st.lastThird)
+            val lastThirdActive = isToday && (
+                !now.isBefore(st.lastThird) ||
+                    (now.isBefore(times[0]) && !now.isBefore(prefs.sunnah(today.minusDays(1)).lastThird))
+            )
             val rows = listOf(
                 Triple(getString(R.string.t_imsak), Widgets.fmt(st.imsak), false),
                 Triple(getString(R.string.t_duha), "${Widgets.fmt(st.duhaStart)} – ${Widgets.fmt(st.duhaEnd)}", duhaActive),

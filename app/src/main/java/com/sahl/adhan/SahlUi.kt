@@ -523,11 +523,12 @@ object SahlUi {
         }
 
         val wrapper = FrameLayout(ctx).apply {
-            setPadding(dp(ctx, 20f), dp(ctx, 20f), dp(ctx, 20f), dp(ctx, 20f))
+            val basePad = dp(ctx, 20f)
+            setPadding(basePad, basePad, basePad, basePad)
             addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
             setOnApplyWindowInsetsListener { v, insets ->
-                val b = navBarBottomInset(insets)
-                v.setPadding(dp(ctx, 20f), dp(ctx, 20f), dp(ctx, 20f), dp(ctx, 20f) + b)
+                val (l, t, r, b) = safeOverlayInsets(insets)
+                v.setPadding(basePad + l, basePad + t, basePad + r, basePad + b)
                 insets
             }
         }
@@ -607,8 +608,8 @@ object SahlUi {
         }
 
         sheet.setOnApplyWindowInsetsListener { v, insets ->
-            val b = navBarBottomInset(insets)
-            v.setPadding(dp(ctx, 20f), dp(ctx, 12f), dp(ctx, 20f), baseBottom + b)
+            val (l, _, r, b) = safeOverlayInsets(insets)
+            v.setPadding(dp(ctx, 20f) + l, dp(ctx, 12f), dp(ctx, 20f) + r, baseBottom + b)
             insets
         }
 
@@ -622,11 +623,18 @@ object SahlUi {
         return dlg
     }
 
-    private fun navBarBottomInset(insets: WindowInsets): Int =
+    private fun safeOverlayInsets(insets: WindowInsets): IntArray =
         if (Build.VERSION.SDK_INT >= 30) {
-            insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            val sys = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            val imeBottom = insets.getInsets(WindowInsets.Type.ime()).bottom
+            intArrayOf(sys.left, sys.top, sys.right, maxOf(sys.bottom, imeBottom))
         } else {
             @Suppress("DEPRECATION")
-            insets.systemWindowInsetBottom
+            intArrayOf(
+                insets.systemWindowInsetLeft,
+                insets.systemWindowInsetTop,
+                insets.systemWindowInsetRight,
+                insets.systemWindowInsetBottom,
+            )
         }
 }

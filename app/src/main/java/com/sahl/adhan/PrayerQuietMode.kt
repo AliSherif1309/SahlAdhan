@@ -12,6 +12,7 @@ import android.provider.Settings
 object PrayerQuietMode {
     private const val PREF_ACTIVE = "dnd_active"
     private const val PREF_PREV = "dnd_prev_filter"
+    private const val PREF_END_MS = "dnd_end_ms"
 
     fun hasAccess(ctx: Context): Boolean =
         ctx.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
@@ -29,16 +30,17 @@ object PrayerQuietMode {
         val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
         if (!nm.isNotificationPolicyAccessGranted) return
         val p = ctx.getSharedPreferences("sahl", Context.MODE_PRIVATE)
+        val endMs = System.currentTimeMillis() + durationMin.coerceAtLeast(1) * 60_000L
+        val ed = p.edit().putLong(PREF_END_MS, endMs)
         if (!p.getBoolean(PREF_ACTIVE, false)) {
-            p.edit()
-                .putInt(PREF_PREV, nm.currentInterruptionFilter)
+            ed.putInt(PREF_PREV, nm.currentInterruptionFilter)
                 .putBoolean(PREF_ACTIVE, true)
-                .apply()
         }
+        ed.apply()
         try {
             nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS)
         } catch (_: Exception) {}
-        Scheduler.scheduleDndEnd(ctx, System.currentTimeMillis() + durationMin.coerceAtLeast(1) * 60_000L)
+        Scheduler.scheduleDndEnd(ctx, endMs)
     }
 
     fun exitQuiet(ctx: Context) {
@@ -46,11 +48,23 @@ object PrayerQuietMode {
         if (!p.getBoolean(PREF_ACTIVE, false)) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
         val prev = p.getInt(PREF_PREV, NotificationManager.INTERRUPTION_FILTER_ALL)
-        p.edit().putBoolean(PREF_ACTIVE, false).apply()
+        p.edit().putBoolean(PREF_ACTIVE, false).remove(PREF_END_MS).apply()
         if (nm != null && nm.isNotificationPolicyAccessGranted) {
             try {
                 nm.setInterruptionFilter(prev)
             } catch (_: Exception) {}
+        }
+    }
+
+    /** Reconciles an active quiet window after reboot, clock shift, or timezone change. */
+    fun reconcile(ctx: Context, nowMs: Long = System.currentTimeMillis()) {
+        val p = ctx.getSharedPreferences("sahl", Context.MODE_PRIVATE)
+        if (!p.getBoolean(PREF_ACTIVE, false)) return
+        val endMs = p.getLong(PREF_END_MS, 0L)
+        if (endMs <= nowMs) {
+            exitQuiet(ctx)
+        } else {
+            Scheduler.scheduleDndEnd(ctx, endMs)
         }
     }
 }
