@@ -348,6 +348,7 @@ class AlarmReceiver : BroadcastReceiver() {
 /** Reboot, clock change, time-zone change, exact-alarm grant, app update -> rebuild schedule and widgets */
 class SystemReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
+        PrayerQuietMode.reconcile(ctx)
         Scheduler.scheduleAll(ctx)
         Widgets.updateAll(ctx)
         SahlPrayerStateProvider.notifyStateChanged(ctx)

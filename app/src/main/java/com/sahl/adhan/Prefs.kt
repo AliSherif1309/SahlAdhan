@@ -192,7 +192,7 @@ class Prefs(ctx: Context) {
         return p.getString(Official.aladhanSigKey(date), "") == expectedSig && p.getString(Official.aladhanKey(date), null) != null
     }
 
-    val zone: ZoneId get() = ZoneId.of(city.tz)
+    val zone: ZoneId get() = runCatching { ZoneId.of(city.tz) }.getOrElse { ZoneId.systemDefault() }
 
     /** Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha for a date */
     fun times(date: LocalDate): List<ZonedDateTime> {

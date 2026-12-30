@@ -41,6 +41,15 @@ object Scheduler {
         return Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
     }
 
+    /** Picks the next upcoming Last-Third-of-the-Night alert, including after midnight before Fajr. */
+    internal fun pickNextTahajjud(
+        now: ZonedDateTime,
+        yesterdayLastThird: ZonedDateTime,
+        todayLastThird: ZonedDateTime,
+        tomorrowLastThird: ZonedDateTime,
+    ): ZonedDateTime = listOf(yesterdayLastThird, todayLastThird, tomorrowLastThird)
+        .firstOrNull { it.isAfter(now) } ?: tomorrowLastThird
+
     private fun setAt(ctx: Context, millis: Long, pi: PendingIntent) {
         val am = ctx.getSystemService(AlarmManager::class.java)
         if (canExact(ctx)) {
@@ -116,7 +125,7 @@ object Scheduler {
         val shown = prefs.show(now)
         val candidates = mutableListOf(prefs.nextRow(now).second, now.toLocalDate().plusDays(1).atStartOfDay(prefs.zone))
         if (shown.since) candidates += shown.time.plusMinutes(30)
-        val boundary = candidates.filter { it.isAfter(now) }.minOrNull()!!
+        val boundary = candidates.filter { it.isAfter(now) }.minOrNull() ?: now.plusMinutes(15)
         setAt(ctx, boundary.toInstant().toEpochMilli() + 1000,
             pi(ctx, REQ_REFRESH, Intent(ctx, AlarmReceiver::class.java).setAction(ACTION_REFRESH)))
 
@@ -134,6 +143,7 @@ object Scheduler {
         }
 
         // Sunnah & Adhkar reminders
+        val sunnahYesterday = prefs.sunnah(now.toLocalDate().minusDays(1))
         val sunnahToday = prefs.sunnah(now.toLocalDate())
         val sunnahTomorrow = prefs.sunnah(now.toLocalDate().plusDays(1))
         fun schedRem(req: Int, kind: String, enabled: Boolean, t1: ZonedDateTime, t2: ZonedDateTime) {
@@ -142,8 +152,9 @@ object Scheduler {
             val t = if (t1.isAfter(now)) t1 else t2
             if (t.isAfter(now)) setAt(ctx, t.toInstant().toEpochMilli(), p)
         }
+        val nextTahajjud = pickNextTahajjud(now, sunnahYesterday.lastThird, sunnahToday.lastThird, sunnahTomorrow.lastThird)
         schedRem(REQ_SUHOOR, "suhoor", prefs.opt("suhoor_alert"), sunnahToday.imsak, sunnahTomorrow.imsak)
-        schedRem(REQ_TAHAJJUD, "tahajjud", prefs.opt("tahajjud_alert"), sunnahToday.lastThird, sunnahTomorrow.lastThird)
+        schedRem(REQ_TAHAJJUD, "tahajjud", prefs.opt("tahajjud_alert"), nextTahajjud, sunnahTomorrow.lastThird)
         schedRem(REQ_ADHKAR_AM, "adhkar_am", prefs.opt("adhkar_morning"), today[0].plusMinutes(20), tomorrow[0].plusMinutes(20))
         schedRem(REQ_ADHKAR_PM, "adhkar_pm", prefs.opt("adhkar_evening"), today[2].plusMinutes(20), tomorrow[2].plusMinutes(20))
 

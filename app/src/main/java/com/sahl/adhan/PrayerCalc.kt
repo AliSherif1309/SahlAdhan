@@ -172,8 +172,9 @@ object PrayerCalc {
     /** Distance in km between two points (haversine) */
     fun km(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
         val dLat = rad(lat2 - lat1); val dLng = rad(lng2 - lng1)
-        val a = sin(dLat / 2).pow(2) + cos(rad(lat1)) * cos(rad(lat2)) * sin(dLng / 2).pow(2)
-        return 6371.0 * 2 * atan2(sqrt(a), sqrt(1 - a))
+        val a = (sin(dLat / 2).pow(2) + cos(rad(lat1)) * cos(rad(lat2)) * sin(dLng / 2).pow(2))
+            .coerceIn(0.0, 1.0)
+        return 6371.0 * 2 * atan2(sqrt(a), sqrt(1.0 - a))
     }
 
     /** Umm al-Qura uses +120 min for Isha during Ramadan (Hijri month 9), +90 min otherwise. */
