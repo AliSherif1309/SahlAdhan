@@ -34,6 +34,14 @@ object SahlPrayerStateContract {
     const val COL_GENTLE_REMEMBRANCE_ENABLED = "gentle_remembrance_enabled"
     const val COL_UPDATED_AT_MS = "updated_at_ms"
 
+    // Non-breaking additive Seasonal Worship columns (appended after existing columns)
+    const val COL_SEASON_KEY = "season_key"
+    const val COL_SEASON_LABEL = "season_label"
+    const val COL_IS_FASTING_SUNNAH_TOMORROW = "is_fasting_sunnah_tomorrow"
+    const val COL_HIJRI_DAY = "hijri_day"
+    const val COL_HIJRI_MONTH = "hijri_month"
+    const val COL_HIJRI_YEAR = "hijri_year"
+
     const val PRAYER_FAJR = "FAJR"
     const val PRAYER_SUNRISE = "SUNRISE"
     const val PRAYER_DHUHR = "DHUHR"
@@ -57,6 +65,12 @@ object SahlPrayerStateContract {
         COL_IS_FRIDAY,
         COL_GENTLE_REMEMBRANCE_ENABLED,
         COL_UPDATED_AT_MS,
+        COL_SEASON_KEY,
+        COL_SEASON_LABEL,
+        COL_IS_FASTING_SUNNAH_TOMORROW,
+        COL_HIJRI_DAY,
+        COL_HIJRI_MONTH,
+        COL_HIJRI_YEAR,
     )
 }
 
@@ -73,6 +87,12 @@ data class SahlPrayerState(
     val isFriday: Int,
     val gentleRemembranceEnabled: Int,
     val updatedAtMs: Long,
+    val seasonKey: String = SeasonalWorship.SEASON_NONE,
+    val seasonLabel: String = "",
+    val isFastingSunnahTomorrow: Int = 0,
+    val hijriDay: Int = 0,
+    val hijriMonth: Int = 0,
+    val hijriYear: Int = 0,
 ) {
     fun toCursor(projection: Array<out String>? = null): MatrixCursor {
         val cols = if (projection.isNullOrEmpty()) SahlPrayerStateContract.COLUMNS else projection
@@ -87,6 +107,12 @@ data class SahlPrayerState(
                 SahlPrayerStateContract.COL_IS_FRIDAY -> isFriday
                 SahlPrayerStateContract.COL_GENTLE_REMEMBRANCE_ENABLED -> gentleRemembranceEnabled
                 SahlPrayerStateContract.COL_UPDATED_AT_MS -> updatedAtMs
+                SahlPrayerStateContract.COL_SEASON_KEY -> seasonKey
+                SahlPrayerStateContract.COL_SEASON_LABEL -> seasonLabel
+                SahlPrayerStateContract.COL_IS_FASTING_SUNNAH_TOMORROW -> isFastingSunnahTomorrow
+                SahlPrayerStateContract.COL_HIJRI_DAY -> hijriDay
+                SahlPrayerStateContract.COL_HIJRI_MONTH -> hijriMonth
+                SahlPrayerStateContract.COL_HIJRI_YEAR -> hijriYear
                 else -> null
             }
         }
@@ -112,6 +138,8 @@ data class SahlPrayerState(
             todayTimes: List<ZonedDateTime>,
             tomorrowTimes: List<ZonedDateTime>,
             gentleRemembranceEnabled: Boolean,
+            hijriOffsetDays: Int = 0,
+            isArabicLabel: Boolean = true,
         ): SahlPrayerState {
             require(yesterdayTimes.size == 6 && todayTimes.size == 6 && tomorrowTimes.size == 6) {
                 "Each day schedule must contain 6 slots (Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha)"
@@ -154,6 +182,8 @@ data class SahlPrayerState(
             val isFriday = (dow == DayOfWeek.THURSDAY && !now.isBefore(todayMaghrib)) ||
                 (dow == DayOfWeek.FRIDAY && now.isBefore(todayMaghrib))
 
+            val season = SeasonalWorship.evaluate(now, todayMaghrib, hijriOffsetDays)
+
             return SahlPrayerState(
                 nextPrayerName = SLOT_NAMES[nextSlot.index],
                 nextPrayerEpochMs = nextSlot.time.toInstant().toEpochMilli(),
@@ -163,6 +193,12 @@ data class SahlPrayerState(
                 isFriday = if (isFriday) 1 else 0,
                 gentleRemembranceEnabled = if (gentleRemembranceEnabled) 1 else 0,
                 updatedAtMs = now.toInstant().toEpochMilli(),
+                seasonKey = season.key,
+                seasonLabel = if (isArabicLabel) season.labelAr else season.labelEn,
+                isFastingSunnahTomorrow = if (season.fastingTomorrow != null) 1 else 0,
+                hijriDay = season.hijri.day,
+                hijriMonth = season.hijri.month,
+                hijriYear = season.hijri.year,
             )
         }
 
@@ -174,6 +210,8 @@ data class SahlPrayerState(
                 todayTimes = prefs.times(today),
                 tomorrowTimes = prefs.times(today.plusDays(1)),
                 gentleRemembranceEnabled = prefs.gentleRemembranceEnabled,
+                hijriOffsetDays = prefs.hijriOffset,
+                isArabicLabel = prefs.lang != "en",
             )
         }
     }

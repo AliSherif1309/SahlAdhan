@@ -63,6 +63,11 @@
         <activity android:name=".RuqyahActivity" android:exported="false" android:label="@string/ruqyah" />
         <receiver android:name=".AlarmReceiver" android:exported="false" />
         <receiver android:name=".CarAlertReceiver" android:exported="false" />
+        <receiver android:name=".CarModeReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.app.action.ENTER_CAR_MODE" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".LocationReceiver" android:exported="false" />
         <service android:name=".AdhanService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".KhatmahWidget" android:exported="false" android:label="@string/widget_khatmah">

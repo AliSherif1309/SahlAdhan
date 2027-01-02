@@ -89,6 +89,26 @@ class Prefs(ctx: Context) {
     /** Adhkar & Ruqyah reader font size in sp (17..30) */
     var adhkarFontSp: Int get() = p.getInt("adhkar_font_sp", 21).coerceIn(17, 30); set(v) = p.edit().putInt("adhkar_font_sp", v.coerceIn(17, 30)).apply()
 
+    /** Ruqyah restful Night Reading Mode */
+    var ruqyahNightMode: Boolean get() = p.getBoolean("ruqyah_night_mode", false); set(v) = p.edit().putBoolean("ruqyah_night_mode", v).apply()
+
+    /** Smart Car Mode (Feature #17) */
+    var carTravelDua: Boolean get() = p.getBoolean(CarAdhkarEngine.PREF_TRAVEL_DUA, true); set(v) = p.edit().putBoolean(CarAdhkarEngine.PREF_TRAVEL_DUA, v).apply()
+    var carAdhkarPrompt: Boolean get() = p.getBoolean(CarAdhkarEngine.PREF_ADHKAR_PROMPT, true); set(v) = p.edit().putBoolean(CarAdhkarEngine.PREF_ADHKAR_PROMPT, v).apply()
+    var carIgnoreSilent: Boolean get() = p.getBoolean(CarAdhkarEngine.PREF_IGNORE_SILENT, false); set(v) = p.edit().putBoolean(CarAdhkarEngine.PREF_IGNORE_SILENT, v).apply()
+    var carCooldownMin: Int get() = p.getInt(CarAdhkarEngine.PREF_COOLDOWN_MIN, CarAdhkarEngine.DEFAULT_COOLDOWN_MIN).coerceIn(5, 180); set(v) = p.edit().putInt(CarAdhkarEngine.PREF_COOLDOWN_MIN, v.coerceIn(5, 180)).apply()
+    var carLastTriggerMs: Long get() = p.getLong(CarAdhkarEngine.PREF_LAST_TRIGGER_MS, 0L); set(v) = p.edit().putLong(CarAdhkarEngine.PREF_LAST_TRIGGER_MS, v).apply()
+
+    /** Seasonal Worship / Friday Mode / Khatmah Tracker (Feature #18) */
+    fun isFridayKahfDone(weekKey: String): Boolean = p.getBoolean("fri_kahf_$weekKey", false)
+    fun setFridayKahfDone(weekKey: String, done: Boolean) = p.edit().putBoolean("fri_kahf_$weekKey", done).apply()
+    fun getFridaySalawat(weekKey: String): Int = p.getInt("fri_salawat_$weekKey", 0)
+    fun setFridaySalawat(weekKey: String, count: Int) = p.edit().putInt("fri_salawat_$weekKey", count.coerceAtLeast(0)).apply()
+    fun isJumuahCheckDone(weekKey: String, itemKey: String): Boolean = p.getBoolean("fri_chk_${weekKey}_$itemKey", false)
+    fun setJumuahCheckDone(weekKey: String, itemKey: String, done: Boolean) = p.edit().putBoolean("fri_chk_${weekKey}_$itemKey", done).apply()
+    var khatmahTarget: Int get() = p.getInt("khatmah_target", 1).coerceIn(1, 3); set(v) = p.edit().putInt("khatmah_target", v.coerceIn(1, 3)).apply()
+    var khatmahPagesRead: Int get() = p.getInt("khatmah_pages_read", 0).coerceAtLeast(0); set(v) = p.edit().putInt("khatmah_pages_read", v.coerceAtLeast(0)).apply()
+
     /** Sunnah & night times */
     var imsakMin: Int get() = p.getInt("imsakMin", 10).coerceIn(5, 30); set(v) = p.edit().putInt("imsakMin", v.coerceIn(5, 30)).apply()
     fun sunnah(date: LocalDate): PrayerCalc.SunnahTimes =
@@ -341,7 +361,7 @@ object Options {
     val defaults = mapOf("auto_location" to true, "auto_method" to true, "sound_in_silent" to false, "stop_volume" to true, "stop_flip" to true,
         "fade_in" to true, "custom_vol" to false, "auto_dnd" to false,
         "suhoor_alert" to false, "tahajjud_alert" to false, "adhkar_morning" to false, "adhkar_evening" to false,
-        "fast_mon_thu" to false, "fast_white_days" to false, "sunnah_expanded" to true,
+        "fast_mon_thu" to false, "fast_white_days" to false, "fast_seasons" to true, "sunnah_expanded" to true,
         "since" to true, "pre_adhan" to false, "iqama" to false, "hijri" to true, "date" to false, "city" to false, "countdown" to true,
         "sunrise" to true, "qibla" to true, "refresh_loc" to true, "b_times" to true, "b_hijri" to true, "b_after" to true,
         "gentle_remembrance" to true, "android_auto_alerts" to true)

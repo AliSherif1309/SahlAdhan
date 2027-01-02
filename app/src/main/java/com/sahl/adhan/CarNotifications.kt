@@ -20,10 +20,15 @@ import java.time.LocalDate
  */
 object CarNotifications {
     const val CHANNEL_ID = "car_alerts"
+    const val CHANNEL_CAR_ADHKAR = "car_adhkar"
+    const val NOTIF_ID_ADHKAR = 9417
     const val ACTION_MARK_READ = "com.sahl.adhan.CAR_MARK_READ"
     const val ACTION_REPLY = "com.sahl.adhan.CAR_REPLY"
+    const val ACTION_PLAY_ADHKAR = "com.sahl.adhan.CAR_PLAY_ADHKAR"
+    const val ACTION_STOP_ADHKAR = "com.sahl.adhan.CAR_STOP_ADHKAR"
     const val EXTRA_NOTIF_ID = "car_notif_id"
     const val EXTRA_REPLY_TEXT = "car_reply_text"
+    const val EXTRA_ADHKAR_PERIOD = "car_adhkar_period"
     internal const val EXTRA_SHOWS_USER_INTERFACE = "android.support.action.showsUserInterface"
 
     internal fun shouldUseCarMessagingStyle(
@@ -218,6 +223,67 @@ object CarNotifications {
         return builder.build()
     }
 
+    fun postAdhkarPrompt(ctx: Context, period: String): Boolean {
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return false
+        return runCatching {
+            val c = ctx.localized()
+            val adhkarChannel = NotificationChannel(
+                CHANNEL_CAR_ADHKAR,
+                c.getString(R.string.car_adhkar_channel),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            )
+            nm.createNotificationChannel(adhkarChannel)
+
+            val isEvening = CarAdhkarEngine.resolveAdhkarPeriod(period) == SahlPrayerStateContract.PERIOD_EVENING
+            val title = c.getString(if (isEvening) R.string.car_adhkar_evening_title else R.string.car_adhkar_morning_title)
+            val body = c.getString(R.string.car_adhkar_prompt_body)
+
+            val playIntent = Intent(ctx, CarAlertReceiver::class.java)
+                .setAction(ACTION_PLAY_ADHKAR)
+                .putExtra(EXTRA_ADHKAR_PERIOD, period)
+            val playPi = PendingIntent.getBroadcast(
+                ctx,
+                NOTIF_ID_ADHKAR + 1,
+                playIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
+            val stopIntent = Intent(ctx, CarAlertReceiver::class.java)
+                .setAction(ACTION_STOP_ADHKAR)
+            val stopPi = PendingIntent.getBroadcast(
+                ctx,
+                NOTIF_ID_ADHKAR + 2,
+                stopIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
+            val openPi = PendingIntent.getActivity(
+                ctx,
+                0,
+                Intent(ctx, MainActivity::class.java).putExtra("open_tab", 1)
+                    .putExtra("open_adhkar", if (isEvening) "evening" else "morning"),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+
+            val notif = Notification.Builder(ctx, CHANNEL_CAR_ADHKAR)
+                .setSmallIcon(R.drawable.ic_sahl_notif)
+                .setColor(SahlNotif.EMERALD)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setContentIntent(openPi)
+                .setAutoCancel(true)
+                .addAction(
+                    Notification.Action.Builder(null, c.getString(R.string.car_adhkar_play), playPi).build(),
+                )
+                .addAction(
+                    Notification.Action.Builder(null, c.getString(R.string.stop), stopPi).build(),
+                )
+                .build()
+            nm.notify(NOTIF_ID_ADHKAR, notif)
+            true
+        }.getOrDefault(false)
+    }
+
     fun postAlert(
         ctx: Context,
         prayer: Int,
@@ -234,14 +300,25 @@ object CarNotifications {
     }
 }
 
-/** Handles Android Auto mark-as-read and reply actions cleanly without opening the UI. */
+/** Handles Android Auto mark-as-read, reply, and offline Adhkar TTS actions without opening the UI. */
 class CarAlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        if (action != CarNotifications.ACTION_MARK_READ && action != CarNotifications.ACTION_REPLY) return
-        val notifId = intent.getIntExtra(CarNotifications.EXTRA_NOTIF_ID, -1)
-        if (notifId >= 0) {
-            context.getSystemService(NotificationManager::class.java)?.cancel(notifId)
+        when (action) {
+            CarNotifications.ACTION_MARK_READ, CarNotifications.ACTION_REPLY -> {
+                val notifId = intent.getIntExtra(CarNotifications.EXTRA_NOTIF_ID, -1)
+                if (notifId >= 0) {
+                    context.getSystemService(NotificationManager::class.java)?.cancel(notifId)
+                }
+            }
+            CarNotifications.ACTION_PLAY_ADHKAR -> {
+                val period = intent.getStringExtra(CarNotifications.EXTRA_ADHKAR_PERIOD)
+                    ?: SahlPrayerStateContract.PERIOD_MORNING
+                CarAdhkarEngine.playAdhkar(context, period)
+            }
+            CarNotifications.ACTION_STOP_ADHKAR -> {
+                CarAdhkarEngine.stop(context)
+            }
         }
     }
 }

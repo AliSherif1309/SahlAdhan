@@ -811,6 +811,12 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f),
         )
         body.addView(links)
+        body.addView(
+            SahlUi.pillButton(this, getString(R.string.season_sheet_title), iconRes = R.drawable.ic_moon, outlined = true, compact = true) {
+                SeasonalWorship.showSheet(this@MainActivity)
+            },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = (6 * dp).toInt() },
+        )
 
         newer?.let { r ->
             val u = card()
@@ -1383,6 +1389,9 @@ class MainActivity : Activity() {
             } else {
                 Toast.makeText(this, getString(R.string.android_auto_disabled_hint), Toast.LENGTH_SHORT).show()
             }
+        }, testLp())
+        aCard.addView(SahlUi.pillButton(this, getString(R.string.car_mode_sheet_title), iconRes = R.drawable.ic_play, compact = true) {
+            CarAdhkarEngine.showSettingsSheet(this@MainActivity)
         }, testLp())
 
         // 4. Mosque Quiet Mode (Auto-DND)

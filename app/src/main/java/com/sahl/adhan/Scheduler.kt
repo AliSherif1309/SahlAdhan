@@ -158,11 +158,12 @@ object Scheduler {
         schedRem(REQ_ADHKAR_AM, "adhkar_am", prefs.opt("adhkar_morning"), today[0].plusMinutes(20), tomorrow[0].plusMinutes(20))
         schedRem(REQ_ADHKAR_PM, "adhkar_pm", prefs.opt("adhkar_evening"), today[2].plusMinutes(20), tomorrow[2].plusMinutes(20))
 
-        // Sunnah fasting eve reminder (20:00 the night before Monday/Thursday or Hijri 13/14/15)
+        // Sunnah fasting eve reminder (20:00 the night before Monday/Thursday, White Days 13-15, Arafah, Ashura, Dhul-Hijjah 1-9)
         val fastP = pi(ctx, REQ_FAST, Intent(ctx, AlarmReceiver::class.java).setAction(ACTION_REMINDER).putExtra(EXTRA_REMINDER_KIND, "fast"))
         val monThu = prefs.opt("fast_mon_thu")
         val whiteDays = prefs.opt("fast_white_days")
-        if (!monThu && !whiteDays) {
+        val seasons = prefs.opt("fast_seasons")
+        if (!monThu && !whiteDays && !seasons) {
             am.cancel(fastP)
         } else {
             var nextFastEve: ZonedDateTime? = null
@@ -173,9 +174,13 @@ object Scheduler {
                 val fastDay = eveDate.plusDays(1)
                 val dow = fastDay.dayOfWeek
                 val isMonThu = monThu && (dow == java.time.DayOfWeek.MONDAY || dow == java.time.DayOfWeek.THURSDAY)
-                val hDay = prefs.hijriDate(fastDay).get(java.time.temporal.ChronoField.DAY_OF_MONTH)
-                val isWhite = whiteDays && hDay in 13..15
-                if (isMonThu || isWhite) { nextFastEve = candidate; break }
+                val uq = SeasonalWorship.ummAlQuraDate(fastDay, prefs.hijriOffset)
+                val isWhite = whiteDays && uq.day in 13..15
+                val isSeason = seasons && (
+                    (uq.month == 12 && uq.day in 1..9) ||
+                        (uq.month == 1 && (uq.day == 9 || uq.day == 10))
+                    )
+                if (isMonThu || isWhite || isSeason) { nextFastEve = candidate; break }
             }
             if (nextFastEve != null) setAt(ctx, nextFastEve.toInstant().toEpochMilli(), fastP) else am.cancel(fastP)
         }

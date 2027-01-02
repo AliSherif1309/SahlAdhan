@@ -290,4 +290,47 @@
     <string name="cal_jump_today">Current month</string>
     <string name="cal_legend">Today · White Days (13–15) · Friday · Tap any day for details</string>
     <string name="search_offline_hint">Instant offline matches &amp; online search</string>
+
+    <!-- Smart Car Mode (Feature #17) -->
+    <string name="car_mode_sheet_title">Smart Car Mode</string>
+    <string name="car_mode_sheet_sub">Offline Travel Dua &amp; Morning/Evening Adhkar when your phone enters car mode.</string>
+    <string name="car_travel_dua_toggle">Auto Travel Dua</string>
+    <string name="car_travel_dua_sub">Read the prophetic travel supplication aloud via offline TTS</string>
+    <string name="car_adhkar_prompt_toggle">Morning / Evening Adhkar prompt</string>
+    <string name="car_adhkar_prompt_sub">Show a 1-tap car-safe prompt matching the time of day</string>
+    <string name="car_ignore_silent_toggle">Play Travel Dua even in silent/DND</string>
+    <string name="car_cooldown_label">Reconnect cooldown</string>
+    <string name="car_test_travel_dua">Test Travel Dua</string>
+    <string name="car_test_travel_dua_toast">Reading Travel Dua via TTS…</string>
+    <string name="car_adhkar_channel">Car Mode Adhkar</string>
+    <string name="car_adhkar_morning_title">Morning Adhkar</string>
+    <string name="car_adhkar_evening_title">Evening Adhkar</string>
+    <string name="car_adhkar_prompt_body">Tap to listen offline while driving</string>
+    <string name="car_adhkar_play">Play Adhkar</string>
+
+    <!-- Seasonal Worship Engine (Feature #18) -->
+    <string name="season_sheet_title">Worship Seasons</string>
+    <string name="season_fast_tomorrow_badge">Sunnah fast tomorrow: %1$s</string>
+    <string name="season_friday_section">Friday Mode</string>
+    <string name="season_kahf_toggle">Surah Al-Kahf completed</string>
+    <string name="season_hour_of_acceptance">Last hour before Maghrib is the Hour of Acceptance</string>
+    <string name="season_salawat_count">Salawat this week: %1$d</string>
+    <string name="season_salawat_tap">+1 Salawat</string>
+    <string name="season_check_ghusl">Friday Ghusl</string>
+    <string name="season_check_perfume">Best clothes &amp; perfume</string>
+    <string name="season_check_early">Early arrival to Jumu\'ah</string>
+    <string name="season_fasting_section">Sunnah Fasting Radar</string>
+    <string name="season_no_fast_soon">No upcoming Sunnah fast in the next two weeks</string>
+    <string name="season_fast_reminder_toggle">Night-before fasting reminders (Arafah, Ashura, Dhul-Hijjah)</string>
+    <string name="season_khatmah_section">Quran Khatmah Tracker</string>
+    <string name="season_khatmah_plan">%1$d pages/prayer · %2$d pages/day (30-day plan)</string>
+    <string name="season_khatmah_progress">%1$d / %2$d pages read</string>
+    <string name="season_khatmah_reset">Reset progress</string>
+
+    <!-- Ruqyah Reading Polish (Feature #11) -->
+    <string name="ruqyah_night_mode">Night</string>
+    <string name="ruqyah_font_normal">S</string>
+    <string name="ruqyah_font_large">M</string>
+    <string name="ruqyah_font_xl">L</string>
+    <string name="ruqyah_reset_counter">Reset</string>
 </resources>

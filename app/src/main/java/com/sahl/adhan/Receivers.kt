@@ -360,6 +360,15 @@ class SystemReceiver : BroadcastReceiver() {
     }
 }
 
+/** Handles system car-mode entry without requiring sensitive Bluetooth permissions. */
+class CarModeReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action == android.app.UiModeManager.ACTION_ENTER_CAR_MODE) {
+            CarAdhkarEngine.onCarConnected(ctx)
+        }
+    }
+}
+
 /** Passive background location updates & manual widget refresh */
 class LocationReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
