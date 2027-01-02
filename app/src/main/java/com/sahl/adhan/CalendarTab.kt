@@ -153,6 +153,12 @@ object CalendarTab {
             SahlUi.pillButton(act, act.getString(R.string.share_month), iconRes = R.drawable.ic_share, primary = false, compact = month != currentYm) {
                 shareMonth(act, prefs, month)
             },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (6 * dp).toInt() },
+        )
+        actionsRow.addView(
+            SahlUi.pillButton(act, act.getString(R.string.season_sheet_title), iconRes = R.drawable.ic_moon, primary = false, compact = true) {
+                SeasonalWorship.showSheet(act)
+            },
             LinearLayout.LayoutParams(0, -2, 1f),
         )
         navCard.addView(actionsRow)

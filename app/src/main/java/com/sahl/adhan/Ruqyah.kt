@@ -61,12 +61,21 @@ class RuqyahActivity : Activity() {
     private var left = 0
     private var completed = false
     private lateinit var prefs: Prefs
+    private lateinit var root: LinearLayout
+    private lateinit var card: LinearLayout
     private lateinit var cardText: TextView
     private lateinit var cardMeta: TextView
     private lateinit var cardSection: TextView
+    private lateinit var sourceBadge: LinearLayout
+    private lateinit var repeatPill: LinearLayout
     private lateinit var progress: TextView
     private lateinit var bar: android.widget.ProgressBar
     private lateinit var counter: LinearLayout
+    private lateinit var resetCounterBtn: LinearLayout
+    private lateinit var nightBtn: LinearLayout
+    private lateinit var fontNormalBtn: LinearLayout
+    private lateinit var fontLargeBtn: LinearLayout
+    private lateinit var fontXlBtn: LinearLayout
     private lateinit var cardScroll: ScrollView
     private var backCallback: Any? = null
 
@@ -76,7 +85,7 @@ class RuqyahActivity : Activity() {
         prefs = Prefs(this)
         loadItems()
         val basePad = (16 * dp).toInt()
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
             setPadding(basePad, basePad, basePad, basePad)
@@ -99,12 +108,24 @@ class RuqyahActivity : Activity() {
         backCallback = SahlUi.registerBackCallback(this) { finish() }
 
         root.addView(label(getString(R.string.ruqyah), 24f, getColor(R.color.emerald), true).apply { gravity = Gravity.CENTER })
-        root.addView(
-            SahlUi.pillButton(this, getString(R.string.ruqyah_listen), iconRes = R.drawable.ic_play) {
+        val topActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt(); bottomMargin = (6 * dp).toInt() }
+        }
+        topActions.addView(
+            SahlUi.pillButton(this, getString(R.string.ruqyah_listen), iconRes = R.drawable.ic_play, compact = true) {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(VIDEO)))
             },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dp).toInt(); bottomMargin = (6 * dp).toInt() },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (6 * dp).toInt() },
         )
+        nightBtn = SahlUi.pillButton(this, getString(R.string.ruqyah_night_mode), iconRes = R.drawable.ic_moon, primary = prefs.ruqyahNightMode, compact = true) {
+            prefs.ruqyahNightMode = !prefs.ruqyahNightMode
+            applyReadingTheme()
+        }
+        topActions.addView(nightBtn, LinearLayout.LayoutParams(-2, -2))
+        root.addView(topActions)
+
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -112,20 +133,18 @@ class RuqyahActivity : Activity() {
         }
         progress = label("", 14f, getColor(R.color.sub), true)
         topBar.addView(progress, LinearLayout.LayoutParams(0, -2, 1f))
-        topBar.addView(
-            SahlUi.pillButton(this, getString(R.string.adhkar_font_smaller), compact = true) {
-                prefs.adhkarFontSp = (prefs.adhkarFontSp - 2).coerceIn(17, 30)
-                cardText.textSize = prefs.adhkarFontSp.toFloat()
-            },
-            LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * dp).toInt() },
-        )
-        topBar.addView(
-            SahlUi.pillButton(this, getString(R.string.adhkar_font_larger), compact = true) {
-                prefs.adhkarFontSp = (prefs.adhkarFontSp + 2).coerceIn(17, 30)
-                cardText.textSize = prefs.adhkarFontSp.toFloat()
-            },
-            LinearLayout.LayoutParams(-2, -2),
-        )
+        fontNormalBtn = SahlUi.pillButton(this, getString(R.string.ruqyah_font_normal), primary = prefs.adhkarFontSp <= 20, compact = true) {
+            prefs.adhkarFontSp = 19; applyFontSize()
+        }
+        fontLargeBtn = SahlUi.pillButton(this, getString(R.string.ruqyah_font_large), primary = prefs.adhkarFontSp in 21..26, compact = true) {
+            prefs.adhkarFontSp = 24; applyFontSize()
+        }
+        fontXlBtn = SahlUi.pillButton(this, getString(R.string.ruqyah_font_xl), primary = prefs.adhkarFontSp >= 27, compact = true) {
+            prefs.adhkarFontSp = 29; applyFontSize()
+        }
+        topBar.addView(fontNormalBtn, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (4 * dp).toInt() })
+        topBar.addView(fontLargeBtn, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (4 * dp).toInt() })
+        topBar.addView(fontXlBtn, LinearLayout.LayoutParams(-2, -2))
         root.addView(topBar)
         bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = items.size; progressTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.gold))
@@ -133,32 +152,58 @@ class RuqyahActivity : Activity() {
         root.addView(bar)
 
         // The card
-        val card = LinearLayout(this).apply {
+        card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((18 * dp).toInt(), (16 * dp).toInt(), (18 * dp).toInt(), (16 * dp).toInt())
-            background = GradientDrawable().apply {
-                setColor(getColor(R.color.card)); cornerRadius = 22 * dp; setStroke((1 * dp).toInt().coerceAtLeast(1), getColor(R.color.gold))
-            }
+        }
+        val cardHeaderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (8 * dp).toInt())
         }
         cardSection = label("", 15f, getColor(R.color.gold), true)
+        cardHeaderRow.addView(cardSection, LinearLayout.LayoutParams(0, -2, 1f))
+        repeatPill = SahlUi.statusPill(this, "", 0x26D4AF37, getColor(R.color.gold))
+        cardHeaderRow.addView(repeatPill, LinearLayout.LayoutParams(-2, -2))
+        card.addView(cardHeaderRow)
+
         cardText = TextView(this).apply {
             textSize = prefs.adhkarFontSp.toFloat()
             setTextColor(getColor(R.color.text))
             SahlUi.applyFont(this)
-            setLineSpacing(0f, 1.6f)
+            setLineSpacing(0f, 1.65f)
             setOnClickListener { count() }
         }
-        cardMeta = label("", 13f, getColor(R.color.sub), false).apply { setPadding(0, (10 * dp).toInt(), 0, 0) }
+        sourceBadge = SahlUi.statusPill(this, "", 0x220B5D4B, getColor(R.color.emerald)).apply {
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = (12 * dp).toInt() }
+        }
+        cardMeta = (sourceBadge.getChildAt(0) as TextView)
         cardScroll = ScrollView(this).apply {
             addView(LinearLayout(this@RuqyahActivity).apply {
-                orientation = LinearLayout.VERTICAL; addView(cardText); addView(cardMeta)
+                orientation = LinearLayout.VERTICAL
+                addView(cardText)
+                addView(sourceBadge)
             })
         }
-        card.addView(cardSection)
         card.addView(cardScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val counterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() }
+        }
         counter = SahlUi.pillButton(this, "", primary = true) { count() }
-        card.addView(counter, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * dp).toInt() })
+        counterRow.addView(counter, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (6 * dp).toInt() })
+        resetCounterBtn = SahlUi.pillButton(this, getString(R.string.ruqyah_reset_counter), compact = true) {
+            if (!completed && items.isNotEmpty()) {
+                left = items[pos].times
+                AdhkarTab.vibrateTick(this)
+                updateCounter()
+            }
+        }
+        counterRow.addView(resetCounterBtn, LinearLayout.LayoutParams(-2, -2))
+        card.addView(counterRow)
         root.addView(card, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = (10 * dp).toInt() })
+        applyReadingTheme()
 
         // Swipe between cards
         val swipe = android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
@@ -302,7 +347,55 @@ class RuqyahActivity : Activity() {
         }
     }
 
+    private fun applyFontSize() {
+        val sp = prefs.adhkarFontSp
+        cardText.textSize = sp.toFloat()
+        SahlUi.stylePillButton(fontNormalBtn, sp <= 20)
+        SahlUi.stylePillButton(fontLargeBtn, sp in 21..26)
+        SahlUi.stylePillButton(fontXlBtn, sp >= 27)
+    }
+
+    private fun applyReadingTheme() {
+        val nightRead = prefs.ruqyahNightMode
+        SahlUi.stylePillButton(nightBtn, nightRead)
+        if (nightRead) {
+            root.setBackgroundColor(0xFF0A1210.toInt())
+            card.background = GradientDrawable().apply {
+                setColor(0xFF101D1A.toInt())
+                cornerRadius = 22 * dp
+                setStroke((1 * dp).toInt().coerceAtLeast(1), 0x88D4AF37.toInt())
+            }
+            cardText.setTextColor(0xFFE7EFEA.toInt())
+            cardMeta.setTextColor(0xFFE2C25B.toInt())
+            sourceBadge.background = GradientDrawable().apply {
+                setColor(0x28D4AF37)
+                cornerRadius = 999f
+            }
+        } else {
+            root.setBackgroundColor(getColor(R.color.bg))
+            card.background = GradientDrawable().apply {
+                setColor(getColor(R.color.card))
+                cornerRadius = 22 * dp
+                setStroke((1 * dp).toInt().coerceAtLeast(1), getColor(R.color.gold))
+            }
+            cardText.setTextColor(getColor(R.color.text))
+            cardMeta.setTextColor(getColor(R.color.emerald))
+            sourceBadge.background = GradientDrawable().apply {
+                setColor(0x220B5D4B)
+                cornerRadius = 999f
+            }
+        }
+    }
+
     private fun updateCounter() {
+        val total = if (!completed && items.isNotEmpty()) items[pos].times else 1
+        val done = (total - left).coerceIn(0, total)
+        val showRepeat = !completed && total > 1
+        repeatPill.visibility = if (showRepeat) android.view.View.VISIBLE else android.view.View.GONE
+        resetCounterBtn.visibility = if (showRepeat) android.view.View.VISIBLE else android.view.View.GONE
+        if (showRepeat) {
+            (repeatPill.getChildAt(0) as TextView).text = NumeralFormatter.format(this, "$done / $total ×")
+        }
         SahlUi.setPillButtonText(
             counter,
             if (left > 1) NumeralFormatter.format(this, getString(R.string.remaining_times, left)) else getString(R.string.done_next),

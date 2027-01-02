@@ -229,6 +229,25 @@ object SahlUi {
         (btn.findViewWithTag<TextView>("label"))?.text = label
     }
 
+    /** Restyles an existing pillButton between primary (active) and subtle (inactive) states. */
+    fun stylePillButton(btn: LinearLayout, primary: Boolean) {
+        val ctx = btn.context
+        val night = isNight(ctx)
+        val emerald = ctx.getColor(R.color.emerald)
+        val bgColor = if (primary) emerald else if (night) 0x261E8A70 else 0x160B5D4B
+        val textColor = if (primary) Color.WHITE else emerald
+        val strokeColor = if (primary) 0 else if (night) 0x331E8A70 else 0x220B5D4B
+        val rippleColor = if (primary) 0x33FFFFFF else 0x220B5D4B
+        btn.background = rippleSurface(
+            bgColor = bgColor,
+            rippleColor = rippleColor,
+            cornerRadiusPx = dpf(ctx, 14f),
+            strokeColor = strokeColor,
+            strokeWidthPx = if (strokeColor != 0) dp(ctx, 1f).coerceAtLeast(1) else 0,
+        )
+        btn.findViewWithTag<TextView>("label")?.setTextColor(textColor)
+    }
+
     /** Compact square/rounded icon-only button with ripple feedback and contentDescription. */
     fun iconButton(
         ctx: Context,
